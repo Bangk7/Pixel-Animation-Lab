@@ -55,3 +55,16 @@ def test_encodes_animated_gif():
 
 def test_gif_rejects_invalid_fps():
     with pytest.raises(ValueError): encode_gif([Image.new("RGBA", (4, 4))], fps=0)
+
+
+
+def test_gif_exports_custom_frame_dimensions():
+    frames = [Image.new("RGBA", (16, 24), "red"), Image.new("RGBA", (32, 12), "blue")]
+    with Image.open(BytesIO(encode_gif(frames, fps=12, frame_width=64, frame_height=48))) as gif:
+        assert gif.size == (64, 48)
+        assert gif.n_frames == 2
+
+
+def test_gif_rejects_invalid_dimensions():
+    with pytest.raises(ValueError, match="dimensions"):
+        encode_gif([Image.new("RGBA", (4, 4))], frame_width=0, frame_height=64)
