@@ -8,5 +8,8 @@ data class CharacterEntity(
     @PrimaryKey val id: String,
     val name: String,
     val imagePath: String,
+    val description: String = "",
+    val outfit: String = "",
+    val palette: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
