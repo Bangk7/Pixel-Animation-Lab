@@ -26,18 +26,19 @@ def encode_png(image: Image.Image) -> bytes:
     return output.getvalue()
 
 def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True) -> bytes:
-    """Encode ordered frames as an animated GIF with a consistent canvas."""
     frames = list(frames)
     if not frames: raise ValueError("At least one frame is required")
     if not 1 <= fps <= 30: raise ValueError("FPS must be between 1 and 30")
     width, height = max(f.width for f in frames), max(f.height for f in frames)
-    normalized = []
+    rgb_frames = []
     for source in frames:
         frame = source.convert("RGBA")
         frame.thumbnail((width, height), Image.Resampling.NEAREST)
         canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         canvas.alpha_composite(frame, ((width-frame.width)//2, (height-frame.height)//2))
-        normalized.append(canvas)
+        rgb_frames.append(canvas.convert("RGB"))
+    palette = rgb_frames[0].quantize(colors=256)
+    paletted = [frame.quantize(palette=palette) for frame in rgb_frames]
     output = BytesIO()
-    normalized[0].save(output, format="GIF", save_all=True, append_images=normalized[1:], duration=round(1000/fps), loop=0 if loop else 1, disposal=2, optimize=False)
+    paletted[0].save(output, format="GIF", save_all=True, append_images=paletted[1:], duration=round(1000/fps), loop=0 if loop else 1, disposal=2, optimize=False)
     return output.getvalue()

@@ -20,6 +20,7 @@ import com.spritestudio.ai.ui.dashboard.DashboardViewModelFactory
 import com.spritestudio.ai.ui.characters.CharacterViewModel
 import com.spritestudio.ai.ui.characters.CharacterViewModelFactory
 import com.spritestudio.ai.ui.characters.CharacterStudioScreen
+import com.spritestudio.ai.ui.editor.SpriteEditorScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,23 +30,19 @@ class MainActivity : ComponentActivity() {
         val characterRepository = CharacterRepository(applicationContext, database.characterDao())
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9BA6FF), background = Color(0xFF101116), surface = Color(0xFF1B1D26))) {
-                var selectedTab by remember { mutableStateOf(0) }
-                Scaffold(
-                    containerColor = Color(0xFF101116),
-                    bottomBar = {
-                        NavigationBar(containerColor = Color(0xFF1B1D26)) {
-                            NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Text("⌂") }, label = { Text("Projects") })
-                            NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Text("▧") }, label = { Text("Characters") })
-                        }
+                var selectedTab by remember { mutableIntStateOf(0) }
+                Scaffold(containerColor = Color(0xFF101116), bottomBar = {
+                    NavigationBar(containerColor = Color(0xFF1B1D26)) {
+                        NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Text("⌂") }, label = { Text("Projects") })
+                        NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Text("▧") }, label = { Text("Characters") })
+                        NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Text("▶") }, label = { Text("Editor") })
                     }
-                ) { padding ->
+                }) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding)) {
-                        if (selectedTab == 0) {
-                            val vm: DashboardViewModel = viewModel(factory = DashboardViewModelFactory(projectRepository))
-                            Dashboard(vm)
-                        } else {
-                            val vm: CharacterViewModel = viewModel(factory = CharacterViewModelFactory(characterRepository))
-                            CharacterStudioScreen(vm)
+                        when (selectedTab) {
+                            0 -> { val vm: DashboardViewModel = viewModel(factory = DashboardViewModelFactory(projectRepository)); Dashboard(vm) }
+                            1 -> { val vm: CharacterViewModel = viewModel(factory = CharacterViewModelFactory(characterRepository)); CharacterStudioScreen(vm) }
+                            else -> SpriteEditorScreen()
                         }
                     }
                 }
@@ -62,20 +59,17 @@ private fun Dashboard(vm: DashboardViewModel) {
         Text("Pixel animation,\nmade simpler.", fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp, color = Color.White)
         Text("Create and organize 2D game sprite sheets.", color = Color(0xFFB7B9C5))
         Button(onClick = { vm.createProject("New Sprite Project") }, modifier = Modifier.fillMaxWidth()) { Text("＋  New project") }
-        Text("YOUR PROJECTS · ${projects.size}", color = Color(0xFF9BA6FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        if (projects.isEmpty()) {
-            Text("No projects yet. Tap New project to create your first workspace.", color = Color(0xFFB7B9C5))
-        } else {
-            projects.forEach { project ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF222532))) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(project.name, color = Color.White)
-                        TextButton(onClick = { vm.deleteProject(project.id) }) { Text("Delete") }
-                    }
+        Text("YOUR PROJECTS · " + projects.size, color = Color(0xFF9BA6FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        if (projects.isEmpty()) Text("No projects yet. Tap New project to create your first workspace.", color = Color(0xFFB7B9C5))
+        else projects.forEach { project ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF222532))) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(project.name, color = Color.White)
+                    TextButton(onClick = { vm.deleteProject(project.id) }) { Text("Delete") }
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("v1.2.0 • Character Studio", color = Color(0xFF777B89), fontSize = 11.sp)
+        Text("Sprite Studio AI • Android", color = Color(0xFF777B89), fontSize = 11.sp)
     }
 }
