@@ -42,7 +42,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
+fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialFrames: List<Uri> = emptyList(), onInitialFramesConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val frames = remember(projectId) { mutableStateListOf<Uri>() }
@@ -77,6 +77,13 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
             columns = saved.columns.coerceIn(1, 12)
             selected = saved.selectedFrame.coerceIn(0, (frames.size - 1).coerceAtLeast(0))
             message = if (frames.isNotEmpty()) "Restored ${frames.size} saved frame(s)." else ""
+        }
+        if (initialFrames.isNotEmpty()) {
+            frames.addAll(initialFrames)
+            selected = 0
+            playing = false
+            message = "Imported " + initialFrames.size + " AI-generated frame(s)."
+            onInitialFramesConsumed()
         }
         restoring = false
     }
