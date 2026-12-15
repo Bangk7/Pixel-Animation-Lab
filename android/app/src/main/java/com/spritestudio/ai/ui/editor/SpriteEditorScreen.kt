@@ -33,7 +33,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -374,7 +373,7 @@ private fun PixelPaintPanel(uri: Uri, enabled: Boolean, onSaved: (Uri) -> Unit) 
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(uri) {
         bitmap = withContext(Dispatchers.IO) {
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.copy(Bitmap.Config.ARGB_8888, true) }
         }
         revision++
     }
@@ -420,7 +419,6 @@ private fun PixelPaintPanel(uri: Uri, enabled: Boolean, onSaved: (Uri) -> Unit) 
                         }
                 ) {
                     drawIntoCanvas { canvas ->
-                        val image = current.asImageBitmap()
                         canvas.nativeCanvas.drawBitmap(
                             current,
                             null,
