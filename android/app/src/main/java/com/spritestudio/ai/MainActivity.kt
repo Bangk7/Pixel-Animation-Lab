@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
                             0 -> { val vm: DashboardViewModel = viewModel(factory = DashboardViewModelFactory(projectRepository)); Dashboard(vm) { projectId -> activeProjectId = projectId; selectedTab = 2 } }
                             1 -> CharacterStudioScreen(characterVm)
                             2 -> { val projectId = activeProjectId; if (projectId == null) { Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) { Text("Choose or create a project first.", color = Color.White); Button(onClick = { selectedTab = 0 }) { Text("Open projects") } } } else SpriteEditorScreen(projectId, database.editorSessionDao(), pendingAiFrames) { pendingAiFrames = emptyList() } }
-                            else -> AiSpriteGeneratorScreen(hasActiveProject = activeProjectId != null, savedCharacters = savedCharacters, onUseFrames = { frames -> pendingAiFrames = frames; selectedTab = 2 })
+                            else -> AiSpriteGeneratorScreen(hasActiveProject = activeProjectId != null, savedCharacters = savedCharacters, characterViewModel = characterVm, onUseFrames = { frames -> pendingAiFrames = frames; selectedTab = 2 })
                         }
                     }
                 }
