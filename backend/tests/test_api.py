@@ -63,3 +63,24 @@ def test_reference_generation_accepts_custom_cell_size_and_style(monkeypatch):
         )
     assert response.status_code == 503
     assert "SPRITE_IMAGE_API_KEY" in response.json()["detail"]
+
+
+def test_reference_generation_passes_uploaded_mime_type(monkeypatch):
+    import app.ai_routes as routes
+    captured = {}
+
+    async def fake_generate(payload, reference_image, reference_filename, reference_content_type):
+        captured["content_type"] = reference_content_type
+        captured["filename"] = reference_filename
+        return b"fake-png", "test-model"
+
+    monkeypatch.setattr(routes, "generate_sprite_image", fake_generate)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/ai/generate-sprite-with-reference",
+            files={"image": ("reference.webp", b"valid-for-stub", "image/webp")},
+            data={"character_description": "forest mage", "animation": "idle"},
+        )
+
+    assert response.status_code == 200
+    assert captured == {"content_type": "image/webp", "filename": "reference.webp"}
