@@ -73,7 +73,12 @@ async def generate_sprite_with_reference(
         background=background,
     )
     try:
-        result, model = await generate_sprite_image(payload, image_bytes, image.filename or "character-reference.png")
+        result, model = await generate_sprite_image(
+            payload,
+            image_bytes,
+            image.filename or "character-reference.png",
+            image.content_type,
+        )
         return _image_response(result, model)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
