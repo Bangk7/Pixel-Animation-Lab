@@ -16,8 +16,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.spritestudio.ai.data.local.CharacterEntity
+import com.spritestudio.ai.data.local.CharacterVariantEntity
 import com.spritestudio.ai.ui.characters.CharacterViewModel
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import com.spritestudio.ai.data.remote.ApiClient
 import com.spritestudio.ai.data.remote.SpriteGenerationRequest
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,8 @@ fun AiSpriteGeneratorScreen(
     var selectedVariantId by remember { mutableStateOf(profilePreferences.getString("selected_variant_id", null)) }
     val selectedCharacter = savedCharacters.firstOrNull { it.id == selectedCharacterId }
     val variantsFlow = remember(selectedCharacterId, characterViewModel) { if (selectedCharacterId != null && characterViewModel != null) characterViewModel.observeVariants(selectedCharacterId!!) else flowOf(emptyList()) }
-    val savedVariants by variantsFlow.collectAsState(initial = emptyList())
+    val savedVariantsState by variantsFlow.map { it as List<CharacterVariantEntity>? }.collectAsState(initial = null)
+    val savedVariants = savedVariantsState.orEmpty()
     val selectedVariant = savedVariants.firstOrNull { it.id == selectedVariantId }
     var gridColumns by remember { mutableStateOf("4") }
     var gridRows by remember { mutableStateOf("2") }
@@ -106,7 +109,12 @@ fun AiSpriteGeneratorScreen(
     LaunchedEffect(savedVariants, selectedCharacterId) {
         val chosen = savedVariants.firstOrNull { it.id == selectedVariantId }
         if (chosen != null) referenceUri = Uri.fromFile(File(chosen.imagePath))
-        else if (selectedVariantId != null && savedVariants.isNotEmpty()) { selectedVariantId = null; profilePreferences.edit().remove("selected_variant_id").apply() }
+        else if (savedVariantsState != null && selectedVariantId != null) {
+            selectedVariantId = null
+            profilePreferences.edit().remove("selected_variant_id").apply()
+            selectedCharacter?.let { referenceUri = Uri.fromFile(File(it.imagePath)) }
+            message = "Saved variant is no longer available. Restored the base character design."
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
