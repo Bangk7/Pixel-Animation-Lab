@@ -43,3 +43,23 @@ def test_gif_export_endpoint_accepts_custom_dimensions():
     with Image.open(BytesIO(response.content)) as gif:
         assert gif.size == (32, 24)
         assert gif.n_frames == 2
+
+
+def test_reference_generation_accepts_custom_cell_size_and_style(monkeypatch):
+    monkeypatch.delenv("SPRITE_IMAGE_API_KEY", raising=False)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/ai/generate-sprite-with-reference",
+            files={"image": ("reference.png", b"not-used-by-provider", "image/png")},
+            data={
+                "character_description": "forest mage with wooden staff",
+                "animation": "idle: gentle breathing and robe movement",
+                "frame_count": "6",
+                "frame_width": "48",
+                "frame_height": "64",
+                "style": "handheld 16-bit pixel art",
+                "background": "green",
+            },
+        )
+    assert response.status_code == 503
+    assert "SPRITE_IMAGE_API_KEY" in response.json()["detail"]
