@@ -1,6 +1,13 @@
 package com.spritestudio.ai.ui.editor
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -15,36 +22,48 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SpriteEditorScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val frames = remember { mutableStateListOf<Uri>() }
     var selected by remember { mutableIntStateOf(0) }
     var fps by remember { mutableIntStateOf(8) }
+    var columns by remember { mutableIntStateOf(4) }
     var playing by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { selectedUris ->
-        frames.addAll(selectedUris)
+    var exporting by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        frames.addAll(uris)
         if (frames.isNotEmpty() && selected >= frames.size) selected = frames.lastIndex
+        message = if (uris.isNotEmpty()) "Imported ${uris.size} frame(s)." else message
     }
     LaunchedEffect(playing, fps, frames.size) {
         while (playing && frames.isNotEmpty()) {
-            delay(1000L / fps.coerceAtLeast(1))
+            kotlinx.coroutines.delay(1000L / fps.coerceAtLeast(1))
             selected = (selected + 1) % frames.size
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("SPRITE EDITOR", color = Color(0xFF9BA6FF), fontSize = 12.sp)
         Text("Frame workspace", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-        Text("Import ordered animation frames, preview motion and adjust playback speed.", color = Color(0xFFB7B9C5))
+        Text("Import frames, preview motion and export a sprite sheet PNG.", color = Color(0xFFB7B9C5))
         Card(Modifier.fillMaxWidth().height(250.dp), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (frames.isEmpty()) Text("Your frame preview will appear here", color = Color(0xFFB7B9C5))
                 else AsyncImage(model = frames[selected.coerceIn(0, frames.lastIndex)], contentDescription = "Animation frame preview", modifier = Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
-                if (frames.isNotEmpty()) Text((selected + 1).toString() + " / " + frames.size, color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                if (frames.isNotEmpty()) Text("${selected + 1} / ${frames.size}", color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -53,20 +72,39 @@ fun SpriteEditorScreen() {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("PLAYBACK SPEED", color = Color(0xFF9BA6FF), fontSize = 12.sp)
-            Text(fps.toString() + " FPS", color = Color.White)
+            Text("${fps} FPS", color = Color.White)
         }
         Slider(value = fps.toFloat(), onValueChange = { fps = it.toInt().coerceIn(1, 24) }, valueRange = 1f..24f, steps = 22)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("SHEET COLUMNS", color = Color(0xFF9BA6FF), fontSize = 12.sp)
+            Text(columns.toString(), color = Color.White)
+        }
+        Slider(value = columns.toFloat(), onValueChange = { columns = it.toInt().coerceIn(1, 12) }, valueRange = 1f..12f, steps = 10)
+        Button(onClick = {
+            playing = false
+            exporting = true
+            message = "Building sprite sheet…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { exportSpriteSheet(context, frames.toList(), columns) }
+                exporting = false
+                message = result
+            }
+        }, enabled = frames.isNotEmpty() && !exporting, modifier = Modifier.fillMaxWidth()) {
+            if (exporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Text("Export sprite sheet PNG")
+        }
+        if (message.isNotBlank()) Text(message, color = Color(0xFFB7C5FF), fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("FRAMES · " + frames.size, color = Color(0xFF9BA6FF), fontSize = 12.sp)
             Text("Tap a frame to select", color = Color(0xFFB7B9C5), fontSize = 11.sp)
         }
-        if (frames.isEmpty()) Text("Import PNG, JPG or WebP images to start an animation.", color = Color(0xFFB7B9C5))
+        if (frames.isEmpty()) Text("Import PNG, JPG or WebP images to start.", color = Color(0xFFB7B9C5))
         else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 frames.forEachIndexed { index, uri ->
                     Card(Modifier.width(82.dp).clickable { selected = index; playing = false }, colors = CardDefaults.cardColors(containerColor = if (selected == index) Color(0xFF343B5B) else Color(0xFF222532)), border = if (selected == index) BorderStroke(2.dp, Color(0xFF9BA6FF)) else null) {
                         Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            AsyncImage(model = uri, contentDescription = "Frame " + (index + 1), modifier = Modifier.size(66.dp), contentScale = ContentScale.Fit)
+                            AsyncImage(model = uri, contentDescription = "Frame ${index + 1}", modifier = Modifier.size(66.dp), contentScale = ContentScale.Fit)
                             Text((index + 1).toString(), color = Color.White, fontSize = 11.sp)
                         }
                     }
@@ -78,6 +116,57 @@ fun SpriteEditorScreen() {
                 OutlinedButton(onClick = { frames.removeAt(selected); selected = selected.coerceAtMost(frames.lastIndex); if (frames.isEmpty()) playing = false }, enabled = !playing, modifier = Modifier.weight(1f)) { Text("Remove") }
             }
         }
-        Text("Local preview only. Cloud generation and export integration are still in development.", color = Color(0xFF858A9B), fontSize = 11.sp)
+        Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
+    }
+}
+
+private fun exportSpriteSheet(context: android.content.Context, uris: List<Uri>, columns: Int): String {
+    if (uris.isEmpty()) return "Add at least one frame."
+    val decoded = mutableListOf<Bitmap>()
+    try {
+        uris.forEach { uri ->
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: return "Could not read one of the selected images."
+            decoded.add(bitmap)
+        }
+        val cellWidth = 64
+        val cellHeight = 64
+        val rows = (decoded.size + columns - 1) / columns
+        val sheet = Bitmap.createBitmap(columns * cellWidth, rows * cellHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        decoded.forEachIndexed { index, bitmap ->
+            val scale = minOf(cellWidth.toFloat() / bitmap.width, cellHeight.toFloat() / bitmap.height)
+            val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+            val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+            val left = (index % columns) * cellWidth + (cellWidth - width) / 2
+            val top = (index / columns) * cellHeight + (cellHeight - height) / 2
+            val destination = Rect(left, top, left + width, top + height)
+            val paint = android.graphics.Paint().apply { isFilterBitmap = false }
+            canvas.drawBitmap(bitmap, null, destination, paint)
+        }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "sprite_sheet_$stamp.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SpriteStudio")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return "Unable to create PNG in Pictures."
+        context.contentResolver.openOutputStream(uri)?.use { output ->
+            if (!sheet.compress(Bitmap.CompressFormat.PNG, 100, output)) return "PNG encoding failed."
+        } ?: return "Unable to write PNG file."
+        if (Build.VERSION.SDK_INT >= 29) {
+            val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            context.contentResolver.update(uri, ready, null, null)
+        }
+        sheet.recycle()
+        return "Sprite sheet saved to Pictures/SpriteStudio."
+    } catch (error: Exception) {
+        return "Export failed: ${error.localizedMessage ?: "unknown error"}"
+    } finally {
+        decoded.forEach { if (!it.isRecycled) it.recycle() }
     }
 }
