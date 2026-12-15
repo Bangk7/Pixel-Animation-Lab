@@ -12,6 +12,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.spritestudio.ai.data.remote.ApiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import coil.compose.AsyncImage
 import com.spritestudio.ai.data.local.CharacterEntity
 import com.spritestudio.ai.data.local.CharacterVariantEntity
@@ -94,11 +103,16 @@ fun CharacterStudioScreen(vm: CharacterViewModel) {
 
 @Composable
 private fun CharacterVariantsSection(vm: CharacterViewModel, character: CharacterEntity) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val variants by vm.observeVariants(character.id).collectAsState(initial = emptyList())
     var variantName by remember(character.id) { mutableStateOf("") }
     var variantNotes by remember(character.id) { mutableStateOf("") }
     var pendingVariantUri by remember(character.id) { mutableStateOf<android.net.Uri?>(null) }
     var message by remember(character.id) { mutableStateOf<String?>(null) }
+    var aiPrompt by remember(character.id) { mutableStateOf("") }
+    var serverUrl by remember(character.id) { mutableStateOf("http://10.0.2.2:8000/") }
+    var generating by remember(character.id) { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pendingVariantUri = it }
 
     Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF191D29))) {
@@ -106,6 +120,80 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
             Text("DESIGN VARIANTS · ${variants.size}", color = Color(0xFF9BA6FF), fontSize = 11.sp)
             if (variants.isEmpty()) Text("No alternate designs saved.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
             variants.forEach { variant -> VariantRow(variant, onDelete = { vm.deleteVariant(variant) }) }
+            Text("AI OUTFIT DESIGN", color = Color(0xFF9BA6FF), fontSize = 11.sp)
+            Text("Generate a new look using the original character image as reference. The saved base profile will not be changed.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
+            OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it.take(1000) }, label = { Text("Describe the new outfit / appearance") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it.trim() }, label = { Text("AI backend URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Button(
+                onClick = {
+                    val prompt = aiPrompt.trim()
+                    val normalizedUrl = serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
+                    generating = true
+                    message = "Generating a character design variant…"
+                    scope.launch {
+                        try {
+                            val imageBytes = withContext(Dispatchers.IO) {
+                                val source = File(character.imagePath)
+                                require(source.exists()) { "Original character reference image is missing." }
+                                val bytes = source.readBytes()
+                                require(bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) { "Reference image must be between 1 byte and 10 MB." }
+                                val mime = when (source.extension.lowercase()) {
+                                    "jpg", "jpeg" -> "image/jpeg"
+                                    "webp" -> "image/webp"
+                                    else -> "image/png"
+                                }
+                                val imagePart = MultipartBody.Part.createFormData("image", source.name, bytes.toRequestBody(mime.toMediaTypeOrNull()))
+                                val identity = buildString {
+                                    append("CHARACTER IDENTITY: ")
+                                    append(character.description.ifBlank { character.name })
+                                    if (character.palette.isNotBlank()) append(". Preserve palette identity where compatible: ${character.palette}")
+                                    append(". DESIGN CHANGE REQUEST: ")
+                                    append(prompt)
+                                    append(". Keep the exact same character identity, face, hairstyle, hair color, body proportions, and recognizable features from the reference. Change only the requested outfit/design details. Single full-body character concept, centered, one character only, no text, no watermark.")
+                                }
+                                val response = ApiClient.create(normalizedUrl).generateSpriteWithReference(
+                                    imagePart,
+                                    identity.toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    "single full-body character design concept".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    "1".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    "transparent".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    "512".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    "512".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    "16-bit pixel art".toRequestBody("text/plain".toMediaTypeOrNull())
+                                )
+                                if (!response.isSuccessful) {
+                                    val detail = response.errorBody()?.string()?.take(400)
+                                    error(detail ?: "AI generation failed: HTTP ${response.code()}")
+                                }
+                                response.body()?.bytes() ?: error("AI returned an empty image.")
+                            }
+                            val generated = withContext(Dispatchers.IO) {
+                                File(context.cacheDir, "character_variant_${System.currentTimeMillis()}.png").apply { writeBytes(imageBytes) }
+                            }
+                            val variantLabel = prompt.take(48).ifBlank { "AI outfit variant" }
+                            vm.saveVariant(
+                                character, variantLabel, android.net.Uri.fromFile(generated), prompt,
+                                { error -> message = error; generating = false },
+                                {
+                                    aiPrompt = ""
+                                    variantName = ""
+                                    variantNotes = ""
+                                    pendingVariantUri = null
+                                    message = "AI design generated and saved as a variant. Original character profile is unchanged."
+                                    generating = false
+                                }
+                            )
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not generate the design. Check backend URL and image-provider configuration."
+                            generating = false
+                        }
+                    }
+                },
+                enabled = !generating && aiPrompt.trim().length >= 3,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (generating) CircularProgressIndicator(strokeWidth = 2.dp) else Text("✦ Generate outfit variant with AI")
+            }
             OutlinedTextField(value = variantName, onValueChange = { variantName = it }, label = { Text("Variant name (e.g. Battle outfit)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = variantNotes, onValueChange = { variantNotes = it }, label = { Text("Variant notes (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
             OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (pendingVariantUri == null) "Choose variant image" else "Change variant image") }
