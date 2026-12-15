@@ -7,7 +7,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
-from .processor import compose_sprite_sheet, encode_png
+from .processor import compose_sprite_sheet, encode_png, encode_gif
 from .ai_routes import router as ai_router
 
 DATA_DIR = Path(os.getenv("SPRITE_STUDIO_DATA", "./data")).resolve()
@@ -15,7 +15,7 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "projects.sqlite3"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
-app = FastAPI(title="Sprite Studio AI API", version="1.3.0")
+app = FastAPI(title="Sprite Studio AI API", version="1.4.0")
 app.include_router(ai_router)
 
 def db_connection():
@@ -34,7 +34,7 @@ class ProjectCreate(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sprite-studio-api", "version": "1.3.0"}
+    return {"status": "ok", "service": "sprite-studio-api", "version": "1.4.0"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -54,52 +54,58 @@ def create_project(payload: ProjectCreate):
 def get_project(project_id: str):
     with db_connection() as db:
         row = db.execute("SELECT id, name, created_at FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if row is None:
-        raise HTTPException(404, "Project not found")
+    if row is None: raise HTTPException(404, "Project not found")
     return dict(row)
 
 @app.delete("/api/projects/{project_id}", status_code=204)
 def delete_project(project_id: str):
     with db_connection() as db:
         cursor = db.execute("DELETE FROM projects WHERE id = ?", (project_id,))
-    if cursor.rowcount == 0:
-        raise HTTPException(404, "Project not found")
+    if cursor.rowcount == 0: raise HTTPException(404, "Project not found")
     return Response(status_code=204)
 
 @app.post("/api/characters/upload", status_code=201)
 async def upload_character(file: UploadFile = File(...)):
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(415, "Only PNG, JPEG and WEBP are supported")
+    if file.content_type not in ALLOWED_TYPES: raise HTTPException(415, "Only PNG, JPEG and WEBP are supported")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "Image exceeds 10 MB limit")
+    if len(content) > MAX_UPLOAD_BYTES: raise HTTPException(413, "Image exceeds 10 MB limit")
     try:
-        with Image.open(BytesIO(content)) as image:
-            image.verify()
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(400, "Uploaded file is not a valid image")
+        with Image.open(BytesIO(content)) as image: image.verify()
+    except (UnidentifiedImageError, OSError): raise HTTPException(400, "Uploaded file is not a valid image")
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}[file.content_type]
     file_id = f"{uuid.uuid4()}{suffix}"
     (UPLOAD_DIR / file_id).write_bytes(content)
     return {"id": file_id, "filename": file.filename, "content_type": file.content_type, "size": len(content)}
 
-@app.post("/api/spritesheets/compose")
-async def create_sprite_sheet(files: list[UploadFile] = File(...), frame_width: int = Form(64, ge=1, le=512), frame_height: int = Form(64, ge=1, le=512), columns: int = Form(4, ge=1, le=32), background: str = Form("transparent")):
-    if not files:
-        raise HTTPException(400, "Upload at least one frame")
+async def read_animation_frames(files: list[UploadFile]) -> list[Image.Image]:
+    if not files: raise HTTPException(400, "Upload at least one frame")
+    if len(files) > 120: raise HTTPException(413, "A maximum of 120 frames is supported")
     frames = []
     try:
         for upload in files:
+            if upload.content_type not in ALLOWED_TYPES: raise HTTPException(415, "Only PNG, JPEG and WEBP frames are supported")
             raw = await upload.read(MAX_UPLOAD_BYTES + 1)
-            if len(raw) > MAX_UPLOAD_BYTES:
-                raise HTTPException(413, "Each frame must be 10 MB or smaller")
+            if len(raw) > MAX_UPLOAD_BYTES: raise HTTPException(413, "Each frame must be 10 MB or smaller")
             with Image.open(BytesIO(raw)) as image:
                 image.load()
                 frames.append(image.copy())
+    except HTTPException: raise
+    except (UnidentifiedImageError, OSError) as exc: raise HTTPException(400, "One or more uploaded frames are invalid images") from exc
+    return frames
+
+@app.post("/api/spritesheets/compose")
+async def create_sprite_sheet(files: list[UploadFile] = File(...), frame_width: int = Form(64, ge=1, le=512), frame_height: int = Form(64, ge=1, le=512), columns: int = Form(4, ge=1, le=32), background: str = Form("transparent")):
+    frames = await read_animation_frames(files)
+    try:
         result = compose_sprite_sheet(frames, frame_width, frame_height, columns, background)
         return Response(encode_png(result), media_type="image/png", headers={"Content-Disposition": 'attachment; filename="sprite-sheet.png"'})
-    except HTTPException:
-        raise
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise HTTPException(400, str(exc)) from exc
+    except ValueError as exc: raise HTTPException(400, str(exc)) from exc
+
+@app.post("/api/animations/export-gif")
+async def export_animation_gif(files: list[UploadFile] = File(...), fps: int = Form(8, ge=1, le=30), loop: bool = Form(True)):
+    frames = await read_animation_frames(files)
+    try:
+        encoded = encode_gif(frames, fps=fps, loop=loop)
+        return Response(encoded, media_type="image/gif", headers={"Content-Disposition": 'attachment; filename="animation.gif"'})
+    except ValueError as exc: raise HTTPException(400, str(exc)) from exc
