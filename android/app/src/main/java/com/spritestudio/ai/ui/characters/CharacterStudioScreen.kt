@@ -139,7 +139,6 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
                     val prompt = aiPrompt.trim()
                     val normalizedUrl = serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
                     generating = true
-                    generating = true
                     batchProgress = ""
                     message = "Preparing $batchCount design variations…"
                     scope.launch {
