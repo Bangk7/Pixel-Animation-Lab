@@ -112,6 +112,8 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
     var pendingVariantUri by remember(character.id) { mutableStateOf<android.net.Uri?>(null) }
     var message by remember(character.id) { mutableStateOf<String?>(null) }
     var aiPrompt by remember(character.id) { mutableStateOf("") }
+    var batchCount by remember(character.id) { mutableIntStateOf(3) }
+    var batchProgress by remember(character.id) { mutableStateOf("") }
     var serverUrl by remember(character.id) { mutableStateOf("http://10.0.2.2:8000/") }
     var generating by remember(character.id) { mutableStateOf(false) }
     var previewVariant by remember(character.id) { mutableStateOf<CharacterVariantEntity?>(null) }
@@ -125,69 +127,89 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
             Text("AI OUTFIT DESIGN", color = Color(0xFF9BA6FF), fontSize = 11.sp)
             Text("Generate a new look using the original character image as reference. The saved base profile will not be changed.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
             OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it.take(1000) }, label = { Text("Describe the new outfit / appearance") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            Text("NUMBER OF DESIGNS: $batchCount", color = Color(0xFFB7B9C5), fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..4).forEach { count ->
+                    FilterChip(selected = batchCount == count, onClick = { batchCount = count }, label = { Text("$count") }, enabled = !generating)
+                }
+            }
             OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it.trim() }, label = { Text("AI backend URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Button(
                 onClick = {
                     val prompt = aiPrompt.trim()
                     val normalizedUrl = serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
                     generating = true
-                    message = "Generating a character design variant…"
+                    generating = true
+                    batchProgress = ""
+                    message = "Preparing $batchCount design variations…"
                     scope.launch {
+                        val savedFiles = mutableListOf<File>()
+                        var savedCount = 0
                         try {
-                            val imageBytes = withContext(Dispatchers.IO) {
-                                val source = File(character.imagePath)
-                                require(source.exists()) { "Original character reference image is missing." }
-                                val bytes = source.readBytes()
-                                require(bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) { "Reference image must be between 1 byte and 10 MB." }
-                                val mime = when {
-                                    bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
-                                    bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> "image/jpeg"
-                                    else -> "image/png"
+                            val source = File(character.imagePath)
+                            require(source.exists()) { "Original character reference image is missing." }
+                            val referenceBytes = withContext(Dispatchers.IO) { source.readBytes() }
+                            require(referenceBytes.isNotEmpty() && referenceBytes.size <= 10 * 1024 * 1024) { "Reference image must be between 1 byte and 10 MB." }
+                            val mime = when {
+                                referenceBytes.size >= 12 && String(referenceBytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(referenceBytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
+                                referenceBytes.size >= 3 && referenceBytes[0] == 0xFF.toByte() && referenceBytes[1] == 0xD8.toByte() && referenceBytes[2] == 0xFF.toByte() -> "image/jpeg"
+                                else -> "image/png"
+                            }
+                            val api = ApiClient.create(normalizedUrl)
+                            for (index in 1..batchCount) {
+                                batchProgress = "Generating design $index of $batchCount…"
+                                message = batchProgress
+                                val imageBytes = withContext(Dispatchers.IO) {
+                                    val imagePart = MultipartBody.Part.createFormData("image", source.name, referenceBytes.toRequestBody(mime.toMediaTypeOrNull()))
+                                    val identity = buildString {
+                                        append("CHARACTER IDENTITY: ")
+                                        append(character.description.ifBlank { character.name })
+                                        if (character.outfit.isNotBlank()) append(". Base outfit reference: ${character.outfit}")
+                                        if (character.palette.isNotBlank()) append(". Preserve palette identity where compatible: ${character.palette}")
+                                        append(". DESIGN CHANGE REQUEST: ")
+                                        append(prompt)
+                                        append(". Create design variation number $index of $batchCount with a distinct interpretation while following the same request. Keep the same character identity, face, hairstyle, hair color, body proportions, and recognizable features. Change only outfit/design details. One centered full-body character, no text, no watermark.")
+                                    }
+                                    val response = api.generateSpriteWithReference(
+                                        imagePart,
+                                        identity.toRequestBody("text/plain".toMediaTypeOrNull()),
+                                        "single full-body character design concept".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                        "1".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                        "transparent".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                        "512".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                        "512".toRequestBody("text/plain".toMediaTypeOrNull()),
+                                        "16-bit pixel art".toRequestBody("text/plain".toMediaTypeOrNull())
+                                    )
+                                    if (!response.isSuccessful) {
+                                        val detail = response.errorBody()?.string()?.take(300)
+                                        error(detail ?: "AI generation failed: HTTP ${response.code()}")
+                                    }
+                                    response.body()?.bytes() ?: error("AI returned an empty image for design $index.")
                                 }
-                                val imagePart = MultipartBody.Part.createFormData("image", source.name, bytes.toRequestBody(mime.toMediaTypeOrNull()))
-                                val identity = buildString {
-                                    append("CHARACTER IDENTITY: ")
-                                    append(character.description.ifBlank { character.name })
-                                    if (character.palette.isNotBlank()) append(". Preserve palette identity where compatible: ${character.palette}")
-                                    append(". DESIGN CHANGE REQUEST: ")
-                                    append(prompt)
-                                    append(". Keep the exact same character identity, face, hairstyle, hair color, body proportions, and recognizable features from the reference. Change only the requested outfit/design details. Single full-body character concept, centered, one character only, no text, no watermark.")
+                                val generated = withContext(Dispatchers.IO) {
+                                    File(context.cacheDir, "character_variant_${System.currentTimeMillis()}_$index.png").apply { writeBytes(imageBytes) }
                                 }
-                                val response = ApiClient.create(normalizedUrl).generateSpriteWithReference(
-                                    imagePart,
-                                    identity.toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    "single full-body character design concept".toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    "1".toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    "transparent".toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    "512".toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    "512".toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    "16-bit pixel art".toRequestBody("text/plain".toMediaTypeOrNull())
+                                savedFiles += generated
+                                vm.saveVariantNow(
+                                    character,
+                                    "${prompt.take(34).ifBlank { "AI outfit" }} #$index",
+                                    android.net.Uri.fromFile(generated),
+                                    "$prompt · Design $index of $batchCount"
                                 )
-                                if (!response.isSuccessful) {
-                                    val detail = response.errorBody()?.string()?.take(400)
-                                    error(detail ?: "AI generation failed: HTTP ${response.code()}")
-                                }
-                                response.body()?.bytes() ?: error("AI returned an empty image.")
+                                savedCount++
+                                generated.delete()
                             }
-                            val generated = withContext(Dispatchers.IO) {
-                                File(context.cacheDir, "character_variant_${System.currentTimeMillis()}.png").apply { writeBytes(imageBytes) }
-                            }
-                            val variantLabel = prompt.take(48).ifBlank { "AI outfit variant" }
-                            vm.saveVariant(
-                                character, variantLabel, android.net.Uri.fromFile(generated), prompt,
-                                { error -> generated.delete(); message = error; generating = false },
-                                {
-                                    generated.delete()
-                                    aiPrompt = ""
-                                    variantName = ""
-                                    variantNotes = ""
-                                    pendingVariantUri = null
-                                    message = "AI design generated and saved as a variant. Original character profile is unchanged."
-                                    generating = false
-                                }
-                            )
+                            aiPrompt = ""
+                            message = "Saved $savedCount of $batchCount design variants. Original character profile is unchanged."
                         } catch (error: Exception) {
-                            message = error.message ?: "Could not generate the design. Check backend URL and image-provider configuration."
+                            message = if (savedCount > 0) {
+                                "Saved $savedCount of $batchCount variants; stopped after an error: ${error.message ?: "unknown error"}"
+                            } else {
+                                error.message ?: "Could not generate designs. Check backend URL and image-provider configuration."
+                            }
+                        } finally {
+                            savedFiles.forEach { it.delete() }
+                            batchProgress = ""
                             generating = false
                         }
                     }
@@ -195,7 +217,7 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
                 enabled = !generating && aiPrompt.trim().length >= 3,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (generating) CircularProgressIndicator(strokeWidth = 2.dp) else Text("✦ Generate outfit variant with AI")
+                if (generating) CircularProgressIndicator(strokeWidth = 2.dp) else Text("✦ Generate $batchCount outfit variants")
             }
             OutlinedTextField(value = variantName, onValueChange = { variantName = it }, label = { Text("Variant name (e.g. Battle outfit)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = variantNotes, onValueChange = { variantNotes = it }, label = { Text("Variant notes (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 1)
@@ -208,6 +230,7 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
                         { variantName = ""; variantNotes = ""; pendingVariantUri = null; message = "Variant saved." })
                 }, modifier = Modifier.fillMaxWidth()) { Text("Save design variant") }
             }
+            if (batchProgress.isNotBlank()) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, color = Color(0xFF9BA6FF), fontSize = 12.sp) }
         }
     }
