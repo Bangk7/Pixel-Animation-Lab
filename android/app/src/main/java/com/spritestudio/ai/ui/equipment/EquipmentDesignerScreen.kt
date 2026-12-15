@@ -171,7 +171,7 @@ fun EquipmentDesignerScreen() {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Cỡ nét: $brushSize px", color = Color.White, fontSize = 12.sp)
-            Slider(Modifier.weight(1f), value = brushSize.toFloat(), onValueChange = { brushSize = it.toInt().coerceIn(1, 12) }, valueRange = 1f..12f, steps = 10)
+            Slider(value = brushSize.toFloat(), onValueChange = { brushSize = it.toInt().coerceIn(1, 12) }, modifier = Modifier.weight(1f), valueRange = 1f..12f, steps = 10)
         }
         Button(
             onClick = {
