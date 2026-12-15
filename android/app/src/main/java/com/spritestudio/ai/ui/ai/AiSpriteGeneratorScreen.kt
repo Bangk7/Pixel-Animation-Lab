@@ -63,12 +63,12 @@ fun AiSpriteGeneratorScreen() {
                         }
                         if (!response.isSuccessful) {
                             val detail = response.errorBody()?.string()?.take(500)
-                            throw IllegalStateException(detail ?: "Generation failed: HTTP \${response.code()}")
+                            throw IllegalStateException(detail ?: "Generation failed: HTTP " + response.code())
                         }
                         val bytes = withContext(Dispatchers.IO) { response.body()?.bytes() }
                             ?: throw IllegalStateException("The server returned an empty image.")
                         val file = withContext(Dispatchers.IO) {
-                            File(context.cacheDir, "ai_sprite_\${System.currentTimeMillis()}.png").apply { writeBytes(bytes) }
+                            File(context.cacheDir, "ai_sprite_" + System.currentTimeMillis() + ".png").apply { writeBytes(bytes) }
                         }
                         generatedFile = file
                         message = "AI image generated. This is a draft; exact frame slicing and cleanup are next."
