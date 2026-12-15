@@ -1,6 +1,7 @@
 package com.spritestudio.ai.ui.equipment
 
 import android.content.ContentValues
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
@@ -9,6 +10,8 @@ import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -30,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +67,21 @@ fun EquipmentDesignerScreen() {
     var eraser by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Chọn một ô trang bị để bắt đầu vẽ.") }
     var busy by remember { mutableStateOf(false) }
+    var characterUri by remember { mutableStateOf<Uri?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val gearPositions = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Offset>().apply {
+        put("hat", androidx.compose.ui.geometry.Offset(88f, 8f)); put("armor", androidx.compose.ui.geometry.Offset(78f, 68f))
+        put("glove_l", androidx.compose.ui.geometry.Offset(48f, 78f)); put("glove_r", androidx.compose.ui.geometry.Offset(146f, 78f))
+        put("pants", androidx.compose.ui.geometry.Offset(84f, 136f)); put("boot_l", androidx.compose.ui.geometry.Offset(78f, 194f))
+        put("boot_r", androidx.compose.ui.geometry.Offset(128f, 194f)); put("ring_l", androidx.compose.ui.geometry.Offset(52f, 112f))
+        put("ring_r", androidx.compose.ui.geometry.Offset(154f, 112f))
+    } }
+    val characterPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+            characterUri = uri
+        }
+    }
 
     fun loadSlot(index: Int) {
         selectedSlot = index
@@ -116,6 +135,46 @@ fun EquipmentDesignerScreen() {
             }
         }
 
+        Text("THỬ TRANG BỊ LÊN NHÂN VẬT", color = Color(0xFF9BA6FF), fontSize = 12.sp)
+        Text("Chọn ảnh nhân vật PNG nền trong suốt, sau đó kéo từng món để căn vị trí.", color = Color(0xFFB7B9C5), fontSize = 11.sp)
+        OutlinedButton(onClick = { characterPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (characterUri == null) "＋ Chọn ảnh nhân vật" else "Đổi ảnh nhân vật")
+        }
+        Box(
+            Modifier.fillMaxWidth().height(270.dp).background(Color(0xFF303541), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (characterUri != null) {
+                AsyncImage(model = characterUri, contentDescription = "Nhân vật thử trang bị", modifier = Modifier.fillMaxSize().padding(8.dp))
+                equipmentSlots.forEach { slot ->
+                    val itemFile = File(folder, "${slot.id}.png")
+                    if (itemFile.exists()) {
+                        val itemSize = when (slot.id) {
+                            "hat" -> 44; "armor" -> 66; "glove_l", "glove_r" -> 28
+                            "pants" -> 52; "boot_l", "boot_r" -> 26; else -> 16
+                        }
+                        val position = gearPositions[slot.id] ?: androidx.compose.ui.geometry.Offset(80f, 80f)
+                        AsyncImage(
+                            model = itemFile,
+                            contentDescription = slot.title,
+                            modifier = Modifier.offset(x = position.x.dp, y = position.y.dp).size(itemSize.dp)
+                                .pointerInput(slot.id, density) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        val old = gearPositions[slot.id] ?: androidx.compose.ui.geometry.Offset(80f, 80f)
+                                        gearPositions[slot.id] = androidx.compose.ui.geometry.Offset(
+                                            (old.x + drag.x / density).coerceIn(0f, 190f),
+                                            (old.y + drag.y / density).coerceIn(0f, 220f)
+                                        )
+                                    }
+                                }
+                        )
+                    }
+                }
+            } else {
+                Text("Chưa chọn ảnh nhân vật", color = Color(0xFFB7B9C5))
+            }
+        }
         val active = equipmentSlots[selectedSlot]
         Text("${active.title.uppercase()} · 64 × 64 PX", color = Color(0xFF9BA6FF), fontSize = 12.sp)
         Text(active.description, color = Color(0xFFB7B9C5), fontSize = 11.sp)
