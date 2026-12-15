@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.Matrix
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -92,6 +96,21 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
             selected = (selected + 1) % frames.size
         }
     }
+    fun editSelectedFrame(operation: String) {
+        if (frames.isEmpty() || selected !in frames.indices || playing) return
+        val index = selected
+        val source = frames[index]
+        scope.launch {
+            message = "Editing frame ${index + 1}…"
+            val result = withContext(Dispatchers.IO) { transformAndSaveFrame(context, source, operation) }
+            if (result != null && index < frames.size) {
+                frames[index] = result
+                message = "Frame ${index + 1} updated."
+            } else {
+                message = "Could not edit this frame."
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("SPRITE EDITOR", color = Color(0xFF9BA6FF), fontSize = 12.sp)
         Text("Frame workspace", color = Color.White, style = MaterialTheme.typography.headlineMedium)
@@ -147,6 +166,18 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { editSelectedFrame("rotate") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Rotate 90°") }
+                OutlinedButton(onClick = { editSelectedFrame("flip_h") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip H") }
+                OutlinedButton(onClick = { editSelectedFrame("flip_v") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip V") }
+                OutlinedButton(onClick = { editSelectedFrame("crop_square") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Crop 1:1") }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { editSelectedFrame("rotate") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Rotate 90°") }
+                OutlinedButton(onClick = { editSelectedFrame("flip_h") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip H") }
+                OutlinedButton(onClick = { editSelectedFrame("flip_v") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip V") }
+                OutlinedButton(onClick = { editSelectedFrame("crop_square") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Crop 1:1") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { if (selected > 0) { val item = frames.removeAt(selected); frames.add(selected - 1, item); selected-- } }, enabled = selected > 0 && !playing, modifier = Modifier.weight(1f)) { Text("Move left") }
                 OutlinedButton(onClick = { if (selected < frames.lastIndex) { val item = frames.removeAt(selected); frames.add(selected + 1, item); selected++ } }, enabled = selected < frames.lastIndex && !playing, modifier = Modifier.weight(1f)) { Text("Move right") }
@@ -154,6 +185,40 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
             }
         }
         Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
+    }
+}
+
+        Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
+    }
+}
+
+private fun transformAndSaveFrame(context: android.content.Context, uri: Uri, operation: String): Uri? {
+    val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+    var output: Bitmap? = null
+    try {
+        output = when (operation) {
+            "rotate" -> Bitmap.createBitmap(source, 0, 0, source.width, source.height, Matrix().apply { postRotate(90f) }, false)
+            "flip_h" -> Bitmap.createBitmap(source, 0, 0, source.width, source.height, Matrix().apply { postScale(-1f, 1f) }, false)
+            "flip_v" -> Bitmap.createBitmap(source, 0, 0, source.width, source.height, Matrix().apply { postScale(1f, -1f) }, false)
+            "crop_square" -> {
+                val side = minOf(source.width, source.height)
+                val x = (source.width - side) / 2
+                val y = (source.height - side) / 2
+                Bitmap.createBitmap(source, x, y, side, side)
+            }
+            else -> return null
+        }
+        val directory = File(context.filesDir, "edited_frames").apply { mkdirs() }
+        val destination = File(directory, "frame_${UUID.randomUUID()}.png")
+        FileOutputStream(destination).use { stream ->
+            if (!output.compress(Bitmap.CompressFormat.PNG, 100, stream)) return null
+        }
+        return Uri.fromFile(destination)
+    } catch (_: Exception) {
+        return null
+    } finally {
+        if (output != null && output !== source && !output.isRecycled) output.recycle()
+        if (!source.isRecycled) source.recycle()
     }
 }
 
