@@ -2,20 +2,12 @@ package com.spritestudio.ai.data.remote
 
 import okhttp3.ResponseBody
 import retrofit2.Response
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Streaming
-
-object ApiClient {
-    fun create(baseUrl: String): SpriteStudioApi =
-        Retrofit.Builder().baseUrl(baseUrl).addConverterFactory(GsonConverterFactory.create()).build()
-            .create(SpriteStudioApi::class.java)
-}
 
 data class ProjectRequest(val name: String)
 data class ProjectDto(val id: String, val name: String, val created_at: String? = null)
