@@ -70,3 +70,14 @@ async def test_generate_sprite_image_requires_credentials(monkeypatch):
         await generate_sprite_image(
             SpritePromptRequest(character_description="blue-robed sword cultivator")
         )
+
+
+def test_prompt_accepts_detailed_animation_instruction_over_40_chars():
+    instruction = "walk down: 8 distinct sequential walking poses facing toward the camera, loopable"
+    request = SpritePromptRequest(
+        character_description="blue-robed sword cultivator",
+        animation=instruction,
+        frame_count=8,
+    )
+    prompt = build_sprite_prompt(request)
+    assert instruction in prompt
