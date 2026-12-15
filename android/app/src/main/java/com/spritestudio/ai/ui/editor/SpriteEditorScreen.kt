@@ -168,24 +168,24 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
                 Text("ANIMATION CLIPS", color = Color(0xFF9BA6FF), fontSize = 12.sp)
                 Text("Tách timeline thành các hoạt ảnh riêng để xem và xuất từng đoạn.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
                 OutlinedTextField(value = clipName, onValueChange = { clipName = it }, label = { Text("Tên clip") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Bắt đầu: frame \${clipStart + 1}", color = Color.White, fontSize = 12.sp)
+                Text("Bắt đầu: frame ${clipStart + 1}", color = Color.White, fontSize = 12.sp)
                 Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toInt().coerceIn(0, clipEnd) }, valueRange = 0f..(frames.lastIndex.coerceAtLeast(0)).toFloat(), enabled = frames.isNotEmpty())
-                Text("Kết thúc: frame \${clipEnd + 1}", color = Color.White, fontSize = 12.sp)
+                Text("Kết thúc: frame ${clipEnd + 1}", color = Color.White, fontSize = 12.sp)
                 Slider(value = clipEnd.toFloat(), onValueChange = { clipEnd = it.toInt().coerceIn(clipStart, frames.lastIndex.coerceAtLeast(0)) }, valueRange = 0f..(frames.lastIndex.coerceAtLeast(0)).toFloat(), enabled = frames.isNotEmpty())
                 Button(onClick = {
                     if (frames.isNotEmpty()) {
-                        val clip = AnimationClip(UUID.randomUUID().toString(), clipName.ifBlank { "Clip \${clips.size + 1}" }, clipStart.coerceIn(0, frames.lastIndex), clipEnd.coerceIn(clipStart.coerceIn(0, frames.lastIndex), frames.lastIndex))
+                        val clip = AnimationClip(UUID.randomUUID().toString(), clipName.ifBlank { "Clip ${clips.size + 1}" }, clipStart.coerceIn(0, frames.lastIndex), clipEnd.coerceIn(clipStart.coerceIn(0, frames.lastIndex), frames.lastIndex))
                         clips = clips + clip
                         activeClipId = clip.id
                         selected = clip.start
                         playing = false
-                        message = "Clip '\${clip.name}' created."
+                        message = "Clip '${clip.name}' created."
                     }
                 }, enabled = frames.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("＋ Create clip from range") }
                 clips.forEach { clip ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(onClick = { activeClipId = clip.id; selected = clip.start; playing = false }, modifier = Modifier.weight(1f)) {
-                            Text((if (activeClipId == clip.id) "✓ " else "") + "\${clip.name} · \${clip.start + 1}-\${clip.end + 1}")
+                            Text((if (activeClipId == clip.id) "✓ " else "") + "${clip.name} · ${clip.start + 1}-${clip.end + 1}")
                         }
                         TextButton(onClick = { clips = clips.filterNot { it.id == clip.id }; if (activeClipId == clip.id) activeClipId = null }) { Text("Delete") }
                     }
@@ -263,7 +263,7 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
 private data class AnimationClip(val id: String, val name: String, val start: Int, val end: Int)
 
 private fun clipFile(context: android.content.Context, projectId: String) =
-    File(context.filesDir, "animation_clips_\${projectId.hashCode()}.json")
+    File(context.filesDir, "animation_clips_${projectId.hashCode()}.json")
 
 private fun loadAnimationClips(context: android.content.Context, projectId: String): List<AnimationClip> =
     runCatching {
