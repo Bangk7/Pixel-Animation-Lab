@@ -79,10 +79,10 @@ fun EquipmentDesignerScreen() {
 
     val palette = listOf(
         android.graphics.Color.WHITE, android.graphics.Color.BLACK,
-        android.graphics.Color(0xFF8B4513.toInt()), android.graphics.Color(0xFFC0C0C0.toInt()),
-        android.graphics.Color(0xFFFFD700.toInt()), android.graphics.Color(0xFF00C8C8.toInt()),
-        android.graphics.Color(0xFF3478F6.toInt()), android.graphics.Color(0xFF9B59B6.toInt()),
-        android.graphics.Color(0xFFB52B35.toInt()), android.graphics.Color(0xFF36B36B.toInt())
+        0xFF8B4513.toInt(), 0xFFC0C0C0.toInt(),
+        0xFFFFD700.toInt(), 0xFF00C8C8.toInt(),
+        0xFF3478F6.toInt(), 0xFF9B59B6.toInt(),
+        0xFFB52B35.toInt(), 0xFF36B36B.toInt()
     )
 
     Column(
