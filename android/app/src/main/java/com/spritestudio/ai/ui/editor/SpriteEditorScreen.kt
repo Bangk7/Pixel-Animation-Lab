@@ -116,8 +116,9 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
     }
     LaunchedEffect(playing, fps, frames.size, activeClipId, clips) {
         while (playing && frames.isNotEmpty()) {
-            kotlinx.coroutines.delay(1000L / fps.coerceAtLeast(1))
             val active = clips.firstOrNull { it.id == activeClipId }
+            val playbackFps = active?.fps ?: fps
+            kotlinx.coroutines.delay(1000L / playbackFps.coerceIn(1, 24))
             val start = active?.start?.coerceIn(0, frames.lastIndex) ?: 0
             val end = active?.end?.coerceIn(start, frames.lastIndex) ?: frames.lastIndex
             selected = if (selected >= end) start else (selected + 1).coerceAtMost(end)
@@ -190,8 +191,22 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
                         TextButton(onClick = { clips = clips.filterNot { it.id == clip.id }; if (activeClipId == clip.id) activeClipId = null }) { Text("Delete") }
                     }
                 }
+                val selectedClip = clips.firstOrNull { it.id == activeClipId }
+                if (selectedClip != null) {
+                    Text("TỐC ĐỘ CLIP · ${selectedClip.fps} FPS", color = Color.White, fontSize = 12.sp)
+                    Slider(
+                        value = selectedClip.fps.toFloat(),
+                        onValueChange = { value ->
+                            clips = clips.map { clip ->
+                                if (clip.id == selectedClip.id) clip.copy(fps = value.toInt().coerceIn(1, 24)) else clip
+                            }
+                        },
+                        valueRange = 1f..24f,
+                        steps = 22
+                    )
+                }
                 TextButton(onClick = { activeClipId = null; playing = false }) { Text("Toàn bộ timeline") }
-                Text(if (activeClipId == null) "Preview/export: toàn bộ frame" else "Preview/export: clip đang chọn", color = Color(0xFFB7C5FF), fontSize = 11.sp)
+                Text(if (activeClipId == null) "Preview/export: toàn bộ frame · tốc độ chung" else "Preview/export: clip đang chọn · tốc độ riêng", color = Color(0xFFB7C5FF), fontSize = 11.sp)
             }
         }
         Button(onClick = {
@@ -260,7 +275,7 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
     }
 }
 
-private data class AnimationClip(val id: String, val name: String, val start: Int, val end: Int)
+private data class AnimationClip(val id: String, val name: String, val start: Int, val end: Int, val fps: Int = 8)
 
 private fun clipFile(context: android.content.Context, projectId: String) =
     File(context.filesDir, "animation_clips_${projectId.hashCode()}.json")
@@ -270,7 +285,7 @@ private fun loadAnimationClips(context: android.content.Context, projectId: Stri
         val array = org.json.JSONArray(clipFile(context, projectId).takeIf { it.exists() }?.readText() ?: "[]")
         (0 until array.length()).mapNotNull { index ->
             val item = array.getJSONObject(index)
-            AnimationClip(item.getString("id"), item.getString("name"), item.getInt("start"), item.getInt("end"))
+            AnimationClip(item.getString("id"), item.getString("name"), item.getInt("start"), item.getInt("end"), item.optInt("fps", 8).coerceIn(1, 24))
         }
     }.getOrDefault(emptyList())
 
@@ -278,7 +293,7 @@ private fun saveAnimationClips(context: android.content.Context, projectId: Stri
     runCatching {
         val array = org.json.JSONArray()
         clips.forEach { clip ->
-            array.put(org.json.JSONObject().put("id", clip.id).put("name", clip.name).put("start", clip.start).put("end", clip.end))
+            array.put(org.json.JSONObject().put("id", clip.id).put("name", clip.name).put("start", clip.start).put("end", clip.end).put("fps", clip.fps))
         }
         val file = clipFile(context, projectId)
         val temporary = File(file.parentFile, file.name + ".tmp")
