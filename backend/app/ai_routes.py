@@ -52,6 +52,9 @@ async def generate_sprite_with_reference(
     character_description: str = Form(..., min_length=3, max_length=1200),
     animation: str = Form("idle", min_length=2, max_length=1200),
     frame_count: int = Form(8, ge=1, le=32),
+    frame_width: int = Form(64, ge=8, le=256),
+    frame_height: int = Form(64, ge=8, le=256),
+    style: str = Form("16-bit pixel art", min_length=1, max_length=100),
     background: str = Form("transparent", pattern="^(transparent|green)$"),
 ):
     """Use an uploaded image as a visual identity reference for sprite generation."""
@@ -64,6 +67,9 @@ async def generate_sprite_with_reference(
         character_description=character_description,
         animation=animation,
         frame_count=frame_count,
+        frame_width=frame_width,
+        frame_height=frame_height,
+        style=style,
         background=background,
     )
     try:
