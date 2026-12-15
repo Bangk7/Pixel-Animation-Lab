@@ -16,4 +16,16 @@ interface CharacterDao {
 
     @Query("DELETE FROM characters WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("SELECT * FROM character_variants WHERE characterId = :characterId ORDER BY createdAt DESC")
+    fun observeVariants(characterId: String): Flow<List<CharacterVariantEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVariant(variant: CharacterVariantEntity)
+
+    @Query("DELETE FROM character_variants WHERE id = :variantId")
+    suspend fun deleteVariant(variantId: String)
+
+    @Query("DELETE FROM character_variants WHERE characterId = :characterId")
+    suspend fun deleteVariantsForCharacter(characterId: String)
 }
