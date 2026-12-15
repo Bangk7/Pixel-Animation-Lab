@@ -57,15 +57,17 @@ def encode_png(image: Image.Image) -> bytes:
     return output.getvalue()
 
 
-def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True) -> bytes:
+def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True, frame_width: int | None = None, frame_height: int | None = None) -> bytes:
     frames = list(frames)
     if not frames:
         raise ValueError("At least one frame is required")
     if not 1 <= fps <= 30:
         raise ValueError("FPS must be between 1 and 30")
 
-    width = max(frame.width for frame in frames)
-    height = max(frame.height for frame in frames)
+    width = frame_width if frame_width is not None else max(frame.width for frame in frames)
+    height = frame_height if frame_height is not None else max(frame.height for frame in frames)
+    if not (1 <= width <= 512 and 1 <= height <= 512):
+        raise ValueError("GIF frame dimensions must be between 1 and 512")
     rgb_frames = []
     for source in frames:
         frame = source.convert("RGBA")
