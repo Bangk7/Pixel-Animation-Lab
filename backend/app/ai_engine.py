@@ -29,6 +29,12 @@ def build_sprite_prompt(data: SpritePromptRequest) -> str:
         f"Character reference: {data.character_description}. "
         f"Animation: {data.animation}. Preserve the same character identity, outfit, "
         f"palette, proportions and equipment across every frame. "
+        f"IDENTITY LOCK: Treat the supplied character description and reference image as "
+        f"the source of truth. Do not redesign, reinterpret, age, replace, or add character "
+        f"features. Keep the face, hairstyle, hair color, body proportions, clothing layers, "
+        f"accessories, weapon silhouette, and exact color palette consistent in every cell. "
+        f"Only change pose, limb position, expression required by the action, and small "
+        f"motion details. Keep scale, camera angle, lighting, and outline weight consistent. "
         f"Arrange frames left-to-right in chronological order on a strict grid; "
         f"each cell exactly {data.frame_width}x{data.frame_height} pixels. "
         f"Use crisp pixel clusters, nearest-neighbor pixel edges, consistent scale and baseline. "
@@ -61,27 +67,12 @@ async def ask_text_provider(prompt: str) -> str:
         return payload["choices"][0]["message"]["content"]
 
 
-async def _decode_provider_image(response: httpx.Response) -> tuple[bytes, str]:
-    response.raise_for_status()
-    payload = response.json()
-    item = payload["data"][0]
-    if item.get("b64_json"):
-        image_bytes = base64.b64decode(item["b64_json"], validate=True)
-    elif item.get("url"):
-        image_response = await response._request.extensions.get("client").get(item["url"])
-        image_response.raise_for_status()
-        image_bytes = image_response.content
-    else:
-        raise ValueError("Image provider returned neither b64_json nor url.")
-    try:
-        with Image.open(BytesIO(image_bytes)) as image:
-            image.verify()
-    except (UnidentifiedImageError, OSError) as exc:
-        raise ValueError("Image provider returned an invalid image.") from exc
-    return image_bytes, payload.get("model", os.getenv("SPRITE_IMAGE_MODEL", "gpt-image-1"))
-
-
-async def generate_sprite_image(data: SpritePromptRequest, reference_image: bytes | None = None, reference_filename: str = "character-reference.png") -> tuple[bytes, str]:
+async def generate_sprite_image(
+    data: SpritePromptRequest,
+    reference_image: bytes | None = None,
+    reference_filename: str = "character-reference.png",
+    reference_content_type: str = "image/png",
+) -> tuple[bytes, str]:
     """Generate a sprite image, optionally conditioning it on an uploaded character reference."""
     api_key = os.getenv("SPRITE_IMAGE_API_KEY")
     base_url = os.getenv("SPRITE_IMAGE_BASE_URL", "https://api.openai.com/v1").rstrip("/")
@@ -99,7 +90,7 @@ async def generate_sprite_image(data: SpritePromptRequest, reference_image: byte
     headers = {"Authorization": f"Bearer {api_key}"}
     async with httpx.AsyncClient(timeout=120.0) as client:
         if reference_image:
-            files = {"image": (reference_filename, reference_image, "image/png")}
+            files = {"image": (reference_filename, reference_image, reference_content_type)}
             data_fields = {
                 "model": model, "prompt": prompt, "size": "1024x1024",
                 "quality": "medium", "output_format": "png", "n": "1"
