@@ -81,3 +81,16 @@ def test_prompt_accepts_detailed_animation_instruction_over_40_chars():
     )
     prompt = build_sprite_prompt(request)
     assert instruction in prompt
+
+
+def test_prompt_uses_custom_style_and_cell_dimensions():
+    request = SpritePromptRequest(
+        character_description="forest mage",
+        frame_count=6,
+        frame_width=48,
+        frame_height=64,
+        style="handheld 16-bit pixel art",
+    )
+    prompt = build_sprite_prompt(request)
+    assert "handheld 16-bit pixel art" in prompt
+    assert "48x64 pixels" in prompt
