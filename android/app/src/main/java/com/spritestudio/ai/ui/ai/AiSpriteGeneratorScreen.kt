@@ -57,7 +57,8 @@ fun AiSpriteGeneratorScreen(
     var message by remember { mutableStateOf("Choose a saved character profile or add a reference image.") }
     var generatedFile by remember { mutableStateOf<File?>(null) }
     var referenceUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedCharacterId by remember { mutableStateOf<String?>(null) }
+    val profilePreferences = remember { context.getSharedPreferences("ai_draw_preferences", android.content.Context.MODE_PRIVATE) }
+    var selectedCharacterId by remember { mutableStateOf(profilePreferences.getString("selected_character_id", null)) }
     var profileMenuExpanded by remember { mutableStateOf(false) }
     var gridColumns by remember { mutableStateOf("4") }
     var gridRows by remember { mutableStateOf("2") }
@@ -70,6 +71,7 @@ fun AiSpriteGeneratorScreen(
             } catch (_: SecurityException) { }
             referenceUri = uri
             selectedCharacterId = null
+            profilePreferences.edit().remove("selected_character_id").apply()
             message = "Reference image selected. The image will be sent to the configured image provider."
         }
     }
@@ -87,6 +89,7 @@ fun AiSpriteGeneratorScreen(
                     savedCharacters.forEach { character ->
                         DropdownMenuItem(text = { Text(character.name) }, onClick = {
                             selectedCharacterId = character.id
+                            profilePreferences.edit().putString("selected_character_id", character.id).apply()
                             description = listOf(character.description, character.outfit, if (character.palette.isNotBlank()) "Color palette: ${character.palette}" else "").filter { it.isNotBlank() }.joinToString(". ")
                             referenceUri = Uri.fromFile(File(character.imagePath))
                             profileMenuExpanded = false
@@ -103,7 +106,11 @@ fun AiSpriteGeneratorScreen(
         }
         referenceUri?.let { uri ->
             AsyncImage(model = uri, contentDescription = "Selected character reference", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit)
-            TextButton(onClick = { referenceUri = null; selectedCharacterId = null }) { Text("Remove reference image") }
+            TextButton(onClick = {
+                referenceUri = null
+                selectedCharacterId = null
+                profilePreferences.edit().remove("selected_character_id").apply()
+            }) { Text("Remove reference image") }
         }
         Text("ANIMATION PRESETS", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
