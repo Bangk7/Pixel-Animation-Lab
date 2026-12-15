@@ -67,17 +67,23 @@ fun CharacterStudioScreen(vm: CharacterViewModel) {
                     statusMessage = null
                     val current = editingCharacter
                     if (current != null) {
-                        vm.updateCharacter(current, characterName, description, outfit, palette) {
+                        statusMessage = "Saving profile changes…"
+                        vm.updateCharacter(current, characterName, description, outfit, palette, {
                             errorMessage = it
-                        }
-                        statusMessage = "Profile update saved."
+                            statusMessage = null
+                        }, {
+                            statusMessage = "Profile update saved."
+                        })
                     } else {
                         val uri = pendingUri
                         if (uri != null) {
-                            vm.importCharacter(characterName, uri, description, outfit, palette) {
+                            statusMessage = "Saving character profile…"
+                            vm.importCharacter(characterName, uri, description, outfit, palette, {
                                 errorMessage = it
-                            }
-                            statusMessage = "Character profile saved."
+                                statusMessage = null
+                            }, {
+                                statusMessage = "Character profile saved."
+                            })
                         }
                     }
                     clearForm()
