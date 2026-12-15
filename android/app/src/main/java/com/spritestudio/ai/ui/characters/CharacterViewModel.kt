@@ -28,6 +28,20 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         }
     }
 
+    fun updateCharacter(
+        existing: CharacterEntity,
+        name: String,
+        description: String,
+        outfit: String,
+        palette: String,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            runCatching { repository.updateCharacter(existing, name, description, outfit, palette) }
+                .onFailure { onError(it.message ?: "Character profile update failed") }
+        }
+    }
+
     fun deleteCharacter(character: CharacterEntity) {
         viewModelScope.launch { repository.deleteCharacter(character) }
     }
