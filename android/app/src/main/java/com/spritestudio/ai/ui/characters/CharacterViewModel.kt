@@ -20,10 +20,12 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         description: String,
         outfit: String,
         palette: String,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onSaved: () -> Unit
     ) {
         viewModelScope.launch {
             runCatching { repository.importCharacter(name, uri, description, outfit, palette) }
+                .onSuccess { onSaved() }
                 .onFailure { onError(it.message ?: "Character profile save failed") }
         }
     }
@@ -34,10 +36,12 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         description: String,
         outfit: String,
         palette: String,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onSaved: () -> Unit
     ) {
         viewModelScope.launch {
             runCatching { repository.updateCharacter(existing, name, description, outfit, palette) }
+                .onSuccess { onSaved() }
                 .onFailure { onError(it.message ?: "Character profile update failed") }
         }
     }
