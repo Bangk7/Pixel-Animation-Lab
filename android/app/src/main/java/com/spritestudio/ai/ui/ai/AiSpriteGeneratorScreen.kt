@@ -1,7 +1,8 @@
 package com.spritestudio.ai.ui.ai
 
 import android.net.Uri
-import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,10 +19,13 @@ import com.spritestudio.ai.data.remote.SpriteGenerationRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 
 @Composable
-fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<android.net.Uri>) -> Unit) {
+fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by remember { mutableStateOf("http://10.0.2.2:8000/") }
@@ -30,19 +34,36 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
     var frameCount by remember { mutableStateOf("8") }
     var background by remember { mutableStateOf("transparent") }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Connect the backend and configure an image-provider API key to generate artwork.") }
+    var message by remember { mutableStateOf("Choose an optional character reference image, then generate a sprite draft.") }
     var generatedFile by remember { mutableStateOf<File?>(null) }
+    var referenceUri by remember { mutableStateOf<Uri?>(null) }
     var gridColumns by remember { mutableStateOf("4") }
     var gridRows by remember { mutableStateOf("2") }
     var slicing by remember { mutableStateOf(false) }
     var slicedFrames by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val referencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) { }
+            referenceUri = uri
+            message = "Reference image selected. The image will be sent to the configured image provider."
+        }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("AI SPRITE GENERATOR", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
         Text("Describe it. Let AI draw it.", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        Text("Generate an actual pixel-art PNG from a text description.", color = Color(0xFFB7B9C5))
+        Text("Generate a pixel-art PNG, optionally guided by your character image.", color = Color(0xFFB7B9C5))
         OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL") }, supportingText = { Text("Emulator default: http://10.0.2.2:8000/") }, singleLine = true)
         OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Character description") }, minLines = 3)
+        OutlinedButton(onClick = { referencePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (referenceUri == null) "＋ Choose character reference image" else "Change reference image")
+        }
+        referenceUri?.let { uri ->
+            AsyncImage(model = uri, contentDescription = "Selected character reference", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit)
+            TextButton(onClick = { referenceUri = null }) { Text("Remove reference image") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = animation, onValueChange = { animation = it }, modifier = Modifier.weight(1f), label = { Text("Animation") }, singleLine = true)
             OutlinedTextField(value = frameCount, onValueChange = { frameCount = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Frames (draft)") }, singleLine = true)
@@ -58,15 +79,31 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
                 slicedFrames = emptyList()
                 scope.launch {
                     try {
+                        val api = ApiClient.create(normalizedUrl)
                         val response = withContext(Dispatchers.IO) {
-                            ApiClient.create(normalizedUrl).generateSprite(
-                                SpriteGenerationRequest(
+                            val ref = referenceUri
+                            if (ref == null) {
+                                api.generateSprite(SpriteGenerationRequest(
                                     character_description = description,
                                     animation = animation.ifBlank { "idle" },
                                     frame_count = count,
                                     background = background
+                                ))
+                            } else {
+                                val bytes = context.contentResolver.openInputStream(ref)?.use { it.readBytes() }
+                                    ?: error("Could not read the selected reference image.")
+                                require(bytes.size <= 10 * 1024 * 1024) { "Reference image must be 10 MB or smaller." }
+                                val mime = context.contentResolver.getType(ref) ?: "image/png"
+                                val imageBody = bytes.toRequestBody(mime.toMediaTypeOrNull())
+                                val imagePart = MultipartBody.Part.createFormData("image", "character-reference", imageBody)
+                                api.generateSpriteWithReference(
+                                    imagePart,
+                                    description.toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    (animation.ifBlank { "idle" }).toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    count.toString().toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    background.toRequestBody("text/plain".toMediaTypeOrNull())
                                 )
-                            )
+                            }
                         }
                         if (!response.isSuccessful) {
                             val detail = response.errorBody()?.string()?.take(500)
@@ -78,7 +115,7 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
                             File(context.cacheDir, "ai_sprite_" + System.currentTimeMillis() + ".png").apply { writeBytes(bytes) }
                         }
                         generatedFile = file
-                        message = "AI image generated. This is a draft; exact frame slicing and cleanup are next."
+                        message = if (referenceUri == null) "AI image generated. Review the draft before slicing." else "Reference-guided image generated. Review identity and outfit consistency before slicing."
                     } catch (error: Exception) {
                         message = error.message ?: "Could not generate image. Check backend URL and provider configuration."
                     } finally {
@@ -88,9 +125,7 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
             },
             enabled = !loading && description.trim().length >= 3,
             modifier = Modifier.fillMaxWidth()
-        ) {
-            if (loading) CircularProgressIndicator(strokeWidth = 2.dp) else Text("✦  Generate with AI")
-        }
+        ) { if (loading) CircularProgressIndicator(strokeWidth = 2.dp) else Text("✦  Generate with AI") }
         Text(message, color = Color(0xFFB7B9C5))
         generatedFile?.let { file ->
             AsyncImage(model = file, contentDescription = "AI-generated sprite sheet draft", modifier = Modifier.fillMaxWidth().height(280.dp), contentScale = ContentScale.Fit)
@@ -100,10 +135,16 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
                 OutlinedTextField(value = gridRows, onValueChange = { gridRows = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Rows") })
             }
             Button(onClick = {
+                val columns = gridColumns.toIntOrNull()
+                val rows = gridRows.toIntOrNull()
+                if (columns == null || rows == null || columns !in 1..32 || rows !in 1..32) {
+                    message = "Rows and columns must each be between 1 and 32."
+                    return@Button
+                }
                 slicing = true
                 scope.launch {
                     try {
-                        val result = withContext(Dispatchers.IO) { sliceAiSheet(file, gridColumns.toInt(), gridRows.toInt(), context.filesDir) }
+                        val result = withContext(Dispatchers.IO) { sliceAiSheet(file, columns, rows, context.filesDir) }
                         slicedFrames = result
                         message = "Created " + result.size + " frames."
                     } catch (error: Exception) { message = error.message ?: "Slice failed." }
@@ -116,6 +157,6 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("Requires SPRITE_IMAGE_API_KEY on your backend. The key is never stored in this Android app.", color = Color(0xFF858A9B), style = MaterialTheme.typography.bodySmall)
+        Text("Requires SPRITE_IMAGE_API_KEY on your backend. Reference images are uploaded only when you select one.", color = Color(0xFF858A9B), style = MaterialTheme.typography.bodySmall)
     }
 }
