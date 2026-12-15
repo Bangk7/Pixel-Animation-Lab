@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.spritestudio.ai.data.local.CharacterEntity
 import com.spritestudio.ai.data.remote.ApiClient
 import com.spritestudio.ai.data.remote.SpriteGenerationRequest
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 
 @Composable
-fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) -> Unit) {
+fun AiSpriteGeneratorScreen(
+    hasActiveProject: Boolean,
+    savedCharacters: List<CharacterEntity> = emptyList(),
+    onUseFrames: (List<Uri>) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by remember { mutableStateOf("http://10.0.2.2:8000/") }
@@ -49,9 +54,11 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
     var pixelStyle by remember { mutableStateOf("16-bit pixel art") }
     var background by remember { mutableStateOf("transparent") }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Choose an optional character reference image, then generate a sprite draft.") }
+    var message by remember { mutableStateOf("Choose a saved character profile or add a reference image.") }
     var generatedFile by remember { mutableStateOf<File?>(null) }
     var referenceUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedCharacterId by remember { mutableStateOf<String?>(null) }
+    var profileMenuExpanded by remember { mutableStateOf(false) }
     var gridColumns by remember { mutableStateOf("4") }
     var gridRows by remember { mutableStateOf("2") }
     var slicing by remember { mutableStateOf(false) }
@@ -62,6 +69,7 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
                 context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) { }
             referenceUri = uri
+            selectedCharacterId = null
             message = "Reference image selected. The image will be sent to the configured image provider."
         }
     }
@@ -69,15 +77,33 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("AI SPRITE GENERATOR", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
         Text("Describe it. Let AI draw it.", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        Text("Generate a pixel-art PNG, optionally guided by your character image.", color = Color(0xFFB7B9C5))
+        Text("Generate a pixel-art PNG, optionally guided by a saved character profile.", color = Color(0xFFB7B9C5))
+        if (savedCharacters.isNotEmpty()) {
+            Box {
+                OutlinedButton(onClick = { profileMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(savedCharacters.firstOrNull { it.id == selectedCharacterId }?.name ?: "Use saved character profile")
+                }
+                DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
+                    savedCharacters.forEach { character ->
+                        DropdownMenuItem(text = { Text(character.name) }, onClick = {
+                            selectedCharacterId = character.id
+                            description = listOf(character.description, character.outfit, if (character.palette.isNotBlank()) "Color palette: ${character.palette}" else "").filter { it.isNotBlank() }.joinToString(". ")
+                            referenceUri = Uri.fromFile(File(character.imagePath))
+                            profileMenuExpanded = false
+                            message = "Loaded ${character.name}: design notes and reference image are ready."
+                        })
+                    }
+                }
+            }
+        }
         OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL") }, supportingText = { Text("Emulator default: http://10.0.2.2:8000/") }, singleLine = true)
         OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Character description") }, minLines = 3)
         OutlinedButton(onClick = { referencePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (referenceUri == null) "＋ Choose character reference image" else "Change reference image")
+            Text(if (referenceUri == null) "＋ Choose character reference image" else "Change character reference image")
         }
         referenceUri?.let { uri ->
             AsyncImage(model = uri, contentDescription = "Selected character reference", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit)
-            TextButton(onClick = { referenceUri = null }) { Text("Remove reference image") }
+            TextButton(onClick = { referenceUri = null; selectedCharacterId = null }) { Text("Remove reference image") }
         }
         Text("ANIMATION PRESETS", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +148,11 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
                                 val bytes = context.contentResolver.openInputStream(ref)?.use { it.readBytes() }
                                     ?: error("Could not read the selected reference image.")
                                 require(bytes.size <= 10 * 1024 * 1024) { "Reference image must be 10 MB or smaller." }
-                                val mime = context.contentResolver.getType(ref) ?: "image/png"
+                                val mime = context.contentResolver.getType(ref) ?: when (ref.lastPathSegment?.substringAfterLast('.', "")?.lowercase()) {
+                                    "jpg", "jpeg" -> "image/jpeg"
+                                    "webp" -> "image/webp"
+                                    else -> "image/png"
+                                }
                                 val imageBody = bytes.toRequestBody(mime.toMediaTypeOrNull())
                                 val imagePart = MultipartBody.Part.createFormData("image", "character-reference", imageBody)
                                 api.generateSpriteWithReference(
