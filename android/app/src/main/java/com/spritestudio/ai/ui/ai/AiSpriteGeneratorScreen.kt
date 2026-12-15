@@ -44,6 +44,9 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
         "Meditate" to "meditation: 4 calm seated poses with a subtle aura matching the outfit"
     )
     var frameCount by remember { mutableStateOf("8") }
+    var frameWidth by remember { mutableStateOf("64") }
+    var frameHeight by remember { mutableStateOf("64") }
+    var pixelStyle by remember { mutableStateOf("16-bit pixel art") }
     var background by remember { mutableStateOf("transparent") }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Choose an optional character reference image, then generate a sprite draft.") }
@@ -85,12 +88,17 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
         OutlinedTextField(value = animation, onValueChange = { animation = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Animation instruction (editable)") }, minLines = 2)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = frameCount, onValueChange = { frameCount = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Frames (draft)") }, singleLine = true)
+            OutlinedTextField(value = frameWidth, onValueChange = { frameWidth = it.filter(Char::isDigit).take(3) }, modifier = Modifier.weight(1f), label = { Text("Cell width") }, singleLine = true)
+            OutlinedTextField(value = frameHeight, onValueChange = { frameHeight = it.filter(Char::isDigit).take(3) }, modifier = Modifier.weight(1f), label = { Text("Cell height") }, singleLine = true)
         }
+        OutlinedTextField(value = pixelStyle, onValueChange = { pixelStyle = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Art style") }, singleLine = true)
         OutlinedTextField(value = background, onValueChange = { background = if (it.equals("green", true)) "green" else "transparent" }, modifier = Modifier.fillMaxWidth(), label = { Text("Background: transparent or green") }, singleLine = true)
         Button(
             onClick = {
                 val normalizedUrl = serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" }
                 val count = frameCount.toIntOrNull()?.coerceIn(1, 32) ?: 1
+                val cellWidth = frameWidth.toIntOrNull()?.coerceIn(8, 256) ?: 64
+                val cellHeight = frameHeight.toIntOrNull()?.coerceIn(8, 256) ?: 64
                 loading = true
                 message = "Sending request to image model…"
                 generatedFile = null
@@ -105,6 +113,9 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
                                     character_description = description,
                                     animation = animation.ifBlank { "idle" },
                                     frame_count = count,
+                                    frame_width = cellWidth,
+                                    frame_height = cellHeight,
+                                    style = pixelStyle.ifBlank { "16-bit pixel art" },
                                     background = background
                                 ))
                             } else {
@@ -119,7 +130,10 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
                                     description.toRequestBody("text/plain".toMediaTypeOrNull()),
                                     (animation.ifBlank { "idle" }).toRequestBody("text/plain".toMediaTypeOrNull()),
                                     count.toString().toRequestBody("text/plain".toMediaTypeOrNull()),
-                                    background.toRequestBody("text/plain".toMediaTypeOrNull())
+                                    background.toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    cellWidth.toString().toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    cellHeight.toString().toRequestBody("text/plain".toMediaTypeOrNull()),
+                                    pixelStyle.toRequestBody("text/plain".toMediaTypeOrNull())
                                 )
                             }
                         }
