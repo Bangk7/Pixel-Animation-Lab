@@ -68,3 +68,13 @@ def test_gif_exports_custom_frame_dimensions():
 def test_gif_rejects_invalid_dimensions():
     with pytest.raises(ValueError, match="dimensions"):
         encode_gif([Image.new("RGBA", (4, 4))], frame_width=0, frame_height=64)
+
+
+
+def test_gif_preserves_transparent_sprite_background():
+    frame = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    frame.putpixel((3, 3), (255, 0, 0, 255))
+    with Image.open(BytesIO(encode_gif([frame], frame_width=8, frame_height=8))) as gif:
+        rgba = gif.convert("RGBA")
+        assert rgba.getpixel((0, 0))[3] == 0
+        assert rgba.getpixel((3, 3))[3] == 255
