@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ProjectEntity::class, CharacterEntity::class, EditorSessionEntity::class], version = 3, exportSchema = false)
+@Database(entities = [ProjectEntity::class, CharacterEntity::class, EditorSessionEntity::class], version = 4, exportSchema = false)
 abstract class SpriteStudioDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
     abstract fun characterDao(): CharacterDao
@@ -26,6 +26,14 @@ abstract class SpriteStudioDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE characters ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE characters ADD COLUMN outfit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE characters ADD COLUMN palette TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile private var INSTANCE: SpriteStudioDatabase? = null
         fun get(context: Context): SpriteStudioDatabase =
             INSTANCE ?: synchronized(this) {
@@ -33,7 +41,7 @@ abstract class SpriteStudioDatabase : RoomDatabase() {
                     context.applicationContext,
                     SpriteStudioDatabase::class.java,
                     "sprite-studio.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
