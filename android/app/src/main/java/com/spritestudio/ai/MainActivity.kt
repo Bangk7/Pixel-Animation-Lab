@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val database = SpriteStudioDatabase.get(this)
-        val projectRepository = ProjectRepository(database.projectDao())
+        val projectRepository = ProjectRepository(database.projectDao(), database.editorSessionDao())
         val characterRepository = CharacterRepository(applicationContext, database.characterDao())
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9BA6FF), background = Color(0xFF101116), surface = Color(0xFF1B1D26))) {
