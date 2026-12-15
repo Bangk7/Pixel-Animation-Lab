@@ -185,6 +185,23 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
                 OutlinedButton(onClick = { if (selected < frames.lastIndex) { val item = frames.removeAt(selected); frames.add(selected + 1, item); selected++ } }, enabled = selected < frames.lastIndex && !playing, modifier = Modifier.weight(1f)) { Text("Move right") }
                 OutlinedButton(onClick = { frames.removeAt(selected); selected = selected.coerceAtMost(frames.lastIndex); if (frames.isEmpty()) playing = false }, enabled = !playing, modifier = Modifier.weight(1f)) { Text("Remove") }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { frames.add(selected + 1, frames[selected]); selected += 1; message = "Frame duplicated." },
+                    enabled = !playing && selected in frames.indices,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Duplicate") }
+                OutlinedButton(
+                    onClick = { frames.reverse(); selected = (frames.lastIndex - selected).coerceAtLeast(0); playing = false; message = "Frame order reversed." },
+                    enabled = !playing && frames.size > 1,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Reverse") }
+            }
+            Text(
+                "Duplicate creates another timeline entry. Reverse flips playback order without changing the source images.",
+                color = Color(0xFF858A9B),
+                fontSize = 11.sp
+            )
         }
         Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
     }
