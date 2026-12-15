@@ -14,10 +14,17 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
     val characters: StateFlow<List<CharacterEntity>> = repository.observeCharacters()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun importCharacter(name: String, uri: Uri, onError: (String) -> Unit) {
+    fun importCharacter(
+        name: String,
+        uri: Uri,
+        description: String,
+        outfit: String,
+        palette: String,
+        onError: (String) -> Unit
+    ) {
         viewModelScope.launch {
-            runCatching { repository.importCharacter(name, uri) }
-                .onFailure { onError(it.message ?: "Image import failed") }
+            runCatching { repository.importCharacter(name, uri, description, outfit, palette) }
+                .onFailure { onError(it.message ?: "Character profile save failed") }
         }
     }
 
