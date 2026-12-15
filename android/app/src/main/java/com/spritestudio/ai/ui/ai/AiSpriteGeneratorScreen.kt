@@ -92,7 +92,27 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
         }
         Text(message, color = Color(0xFFB7B9C5))
         generatedFile?.let { file ->
-            AsyncImage(model = file, contentDescription = "AI-generated sprite draft", modifier = Modifier.fillMaxWidth().height(300.dp), contentScale = ContentScale.Fit)
+            AsyncImage(model = file, contentDescription = "AI-generated sprite sheet draft", modifier = Modifier.fillMaxWidth().height(280.dp), contentScale = ContentScale.Fit)
+            Text("SLICE GRID", color = Color(0xFF9BA6FF))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = gridColumns, onValueChange = { gridColumns = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Columns") })
+                OutlinedTextField(value = gridRows, onValueChange = { gridRows = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Rows") })
+            }
+            Button(onClick = {
+                slicing = true
+                scope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) { sliceAiSheet(file, gridColumns.toInt(), gridRows.toInt(), context.filesDir) }
+                        slicedFrames = result
+                        message = "Created " + result.size + " frames."
+                    } catch (error: Exception) { message = error.message ?: "Slice failed." }
+                    finally { slicing = false }
+                }
+            }, enabled = !slicing, modifier = Modifier.fillMaxWidth()) { Text(if (slicing) "Slicing…" else "Slice into frames") }
+            if (slicedFrames.isNotEmpty()) {
+                Text("Frames: " + slicedFrames.size, color = Color(0xFF9BA6FF))
+                Button(onClick = { onUseFrames(slicedFrames) }, enabled = hasActiveProject, modifier = Modifier.fillMaxWidth()) { Text("Add frames to Sprite Editor") }
+            }
         }
         Spacer(Modifier.height(20.dp))
         Text("Requires SPRITE_IMAGE_API_KEY on your backend. The key is never stored in this Android app.", color = Color(0xFF858A9B), style = MaterialTheme.typography.bodySmall)
