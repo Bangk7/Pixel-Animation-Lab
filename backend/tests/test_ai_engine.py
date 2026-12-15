@@ -1,4 +1,10 @@
-from app.ai_engine import SpritePromptRequest, build_sprite_prompt
+import base64
+import pytest
+from PIL import Image
+from io import BytesIO
+
+from app.ai_engine import SpritePromptRequest, build_sprite_prompt, generate_sprite_image
+
 
 def test_prompt_contains_grid_and_character_constraints():
     result = build_sprite_prompt(SpritePromptRequest(
@@ -15,8 +21,52 @@ def test_prompt_contains_grid_and_character_constraints():
     assert "#00FF00" in result
     assert "same character identity" in result
 
+
 def test_prompt_rejects_invalid_frame_count():
-    import pytest
     from pydantic import ValidationError
     with pytest.raises(ValidationError):
         SpritePromptRequest(character_description="knight", frame_count=0)
+
+
+@pytest.mark.asyncio
+async def test_generate_sprite_image_uses_configured_image_provider(monkeypatch):
+    image_buffer = BytesIO()
+    Image.new("RGBA", (16, 16), (20, 40, 60, 255)).save(image_buffer, format="PNG")
+    encoded = base64.b64encode(image_buffer.getvalue()).decode("ascii")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"data": [{"b64_json": encoded}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setenv("SPRITE_IMAGE_API_KEY", "test-key")
+    monkeypatch.setattr("app.ai_engine.httpx.AsyncClient", FakeClient)
+    result, model = await generate_sprite_image(
+        SpritePromptRequest(character_description="blue-robed sword cultivator")
+    )
+    assert result.startswith(b"\x89PNG")
+    assert model == "gpt-image-1"
+
+
+@pytest.mark.asyncio
+async def test_generate_sprite_image_requires_credentials(monkeypatch):
+    monkeypatch.delenv("SPRITE_IMAGE_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="SPRITE_IMAGE_API_KEY"):
+        await generate_sprite_image(
+            SpritePromptRequest(character_description="blue-robed sword cultivator")
+        )
