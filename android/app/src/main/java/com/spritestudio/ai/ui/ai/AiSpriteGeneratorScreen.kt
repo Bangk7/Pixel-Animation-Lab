@@ -27,7 +27,7 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
     var serverUrl by remember { mutableStateOf("http://10.0.2.2:8000/") }
     var description by remember { mutableStateOf("A young xianxia sword cultivator, long dark hair, deep-sea-blue robe with silver trim, holding a spirit sword") }
     var animation by remember { mutableStateOf("idle") }
-    var frameCount by remember { mutableStateOf("1") }
+    var frameCount by remember { mutableStateOf("8") }
     var background by remember { mutableStateOf("transparent") }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Connect the backend and configure an image-provider API key to generate artwork.") }
@@ -55,6 +55,7 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
                 loading = true
                 message = "Sending request to image model…"
                 generatedFile = null
+                slicedFrames = emptyList()
                 scope.launch {
                     try {
                         val response = withContext(Dispatchers.IO) {
