@@ -38,6 +38,10 @@ class CharacterViewModel(private val repository: CharacterRepository) : ViewMode
         }
     }
 
+    suspend fun saveVariantNow(character: CharacterEntity, name: String, uri: Uri, notes: String) {
+        repository.saveVariant(character, name, uri, notes)
+    }
+
     fun deleteVariant(variant: CharacterVariantEntity) {
         viewModelScope.launch { repository.deleteVariant(variant) }
     }
