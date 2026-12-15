@@ -1,44 +1,79 @@
 from io import BytesIO
 from math import ceil
 from typing import Iterable
+
 from PIL import Image
 
-def compose_sprite_sheet(frames: Iterable[Image.Image], frame_width: int = 64, frame_height: int = 64, columns: int = 4, background: str = "transparent") -> Image.Image:
+
+def compose_sprite_sheet(
+    frames: Iterable[Image.Image],
+    frame_width: int = 64,
+    frame_height: int = 64,
+    columns: int = 4,
+    background: str = "transparent",
+) -> Image.Image:
     frames = list(frames)
-    if not frames: raise ValueError("At least one frame is required")
-    if not (1 <= frame_width <= 512 and 1 <= frame_height <= 512): raise ValueError("Frame dimensions must be between 1 and 512")
-    if not (1 <= columns <= 32): raise ValueError("Columns must be between 1 and 32")
-    if background not in {"transparent", "green"}: raise ValueError("Background must be transparent or green")
+    if not frames:
+        raise ValueError("At least one frame is required")
+    if not (1 <= frame_width <= 512 and 1 <= frame_height <= 512):
+        raise ValueError("Frame dimensions must be between 1 and 512")
+    if not (1 <= columns <= 32):
+        raise ValueError("Columns must be between 1 and 32")
+    if background not in {"transparent", "green"}:
+        raise ValueError("Background must be transparent or green")
+
     rows = ceil(len(frames) / columns)
     fill = (0, 255, 0, 255) if background == "green" else (0, 0, 0, 0)
     sheet = Image.new("RGBA", (columns * frame_width, rows * frame_height), fill)
-    for i, source in enumerate(frames):
+    for index, source in enumerate(frames):
         frame = source.convert("RGBA")
         frame.thumbnail((frame_width, frame_height), Image.Resampling.NEAREST)
-        x = (i % columns) * frame_width + (frame_width - frame.width) // 2
-        y = (i // columns) * frame_height + (frame_height - frame.height) // 2
+        x = (index % columns) * frame_width + (frame_width - frame.width) // 2
+        y = (index // columns) * frame_height + (frame_height - frame.height) // 2
         sheet.alpha_composite(frame, (x, y))
     return sheet
+
 
 def encode_png(image: Image.Image) -> bytes:
     output = BytesIO()
     image.save(output, format="PNG", optimize=True)
     return output.getvalue()
 
+
 def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True) -> bytes:
     frames = list(frames)
-    if not frames: raise ValueError("At least one frame is required")
-    if not 1 <= fps <= 30: raise ValueError("FPS must be between 1 and 30")
-    width, height = max(f.width for f in frames), max(f.height for f in frames)
+    if not frames:
+        raise ValueError("At least one frame is required")
+    if not 1 <= fps <= 30:
+        raise ValueError("FPS must be between 1 and 30")
+
+    width = max(frame.width for frame in frames)
+    height = max(frame.height for frame in frames)
     rgb_frames = []
     for source in frames:
         frame = source.convert("RGBA")
         frame.thumbnail((width, height), Image.Resampling.NEAREST)
         canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        canvas.alpha_composite(frame, ((width-frame.width)//2, (height-frame.height)//2))
+        canvas.alpha_composite(frame, ((width - frame.width) // 2, (height - frame.height) // 2))
         rgb_frames.append(canvas.convert("RGB"))
-    palette = rgb_frames[0].quantize(colors=256)
+
+    # Build one shared palette from every frame. A palette made from frame 0
+    # alone collapses colors that only appear in later frames (e.g. red -> blue).
+    contact_sheet = Image.new("RGB", (width * len(rgb_frames), height))
+    for index, frame in enumerate(rgb_frames):
+        contact_sheet.paste(frame, (index * width, 0))
+    palette = contact_sheet.quantize(colors=256)
     paletted = [frame.quantize(palette=palette) for frame in rgb_frames]
+
     output = BytesIO()
-    paletted[0].save(output, format="GIF", save_all=True, append_images=paletted[1:], duration=round(1000/fps), loop=0 if loop else 1, disposal=2, optimize=False)
+    paletted[0].save(
+        output,
+        format="GIF",
+        save_all=True,
+        append_images=paletted[1:],
+        duration=round(1000 / fps),
+        loop=0 if loop else 1,
+        disposal=2,
+        optimize=False,
+    )
     return output.getvalue()
