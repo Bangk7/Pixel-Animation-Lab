@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 class SpritePromptRequest(BaseModel):
     character_description: str = Field(min_length=3, max_length=1200)
-    animation: str = Field(default="idle", min_length=2, max_length=40)
+    animation: str = Field(default="idle", min_length=2, max_length=1200)
     frame_count: int = Field(default=8, ge=1, le=32)
     frame_width: int = Field(default=64, ge=8, le=256)
     frame_height: int = Field(default=64, ge=8, le=256)
