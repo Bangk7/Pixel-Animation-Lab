@@ -172,22 +172,13 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
                 OutlinedButton(onClick = { editSelectedFrame("flip_v") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip V") }
                 OutlinedButton(onClick = { editSelectedFrame("crop_square") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Crop 1:1") }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editSelectedFrame("rotate") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Rotate 90°") }
-                OutlinedButton(onClick = { editSelectedFrame("flip_h") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip H") }
-                OutlinedButton(onClick = { editSelectedFrame("flip_v") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip V") }
-                OutlinedButton(onClick = { editSelectedFrame("crop_square") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Crop 1:1") }
-            }
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { if (selected > 0) { val item = frames.removeAt(selected); frames.add(selected - 1, item); selected-- } }, enabled = selected > 0 && !playing, modifier = Modifier.weight(1f)) { Text("Move left") }
                 OutlinedButton(onClick = { if (selected < frames.lastIndex) { val item = frames.removeAt(selected); frames.add(selected + 1, item); selected++ } }, enabled = selected < frames.lastIndex && !playing, modifier = Modifier.weight(1f)) { Text("Move right") }
                 OutlinedButton(onClick = { frames.removeAt(selected); selected = selected.coerceAtMost(frames.lastIndex); if (frames.isEmpty()) playing = false }, enabled = !playing, modifier = Modifier.weight(1f)) { Text("Remove") }
             }
         }
-        Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
-    }
-}
-
         Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
     }
 }
