@@ -123,6 +123,9 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
     LaunchedEffect(projectId, clips) {
         withContext(Dispatchers.IO) { saveAnimationClips(context, projectId, clips) }
     }
+    LaunchedEffect(activeClipId, clips, fps) {
+        gifFps = clips.firstOrNull { it.id == activeClipId }?.fps ?: fps
+    }
     LaunchedEffect(playing, fps, frames.size, activeClipId, clips) {
         while (playing && frames.isNotEmpty()) {
             val active = clips.firstOrNull { it.id == activeClipId }
@@ -258,7 +261,7 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
                     scope.launch {
                         val active = clips.firstOrNull { it.id == activeClipId }
                         val exportFrames = if (active == null) frames.toList() else frames.toList().subList(active.start.coerceIn(0, frames.size), (active.end + 1).coerceIn(active.start.coerceIn(0, frames.size), frames.size))
-                        val effectiveFps = active?.fps ?: gifFps
+                        val effectiveFps = gifFps
                         val result = withContext(Dispatchers.IO) {
                             exportAnimationGif(context, exportFrames, backendUrl, effectiveFps, gifSize, gifLoop)
                         }
