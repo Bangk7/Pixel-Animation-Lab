@@ -1,6 +1,7 @@
 package com.spritestudio.ai
 
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9BA6FF), background = Color(0xFF101116), surface = Color(0xFF1B1D26))) {
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var activeProjectId by remember { mutableStateOf<String?>(null) }
+                var pendingAiFrames by remember { mutableStateOf<List<Uri>>(emptyList()) }
                 Scaffold(containerColor = Color(0xFF101116), bottomBar = {
                     NavigationBar(containerColor = Color(0xFF1B1D26)) {
                         NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Text("⌂") }, label = { Text("Projects") })
@@ -45,8 +47,8 @@ class MainActivity : ComponentActivity() {
                         when (selectedTab) {
                             0 -> { val vm: DashboardViewModel = viewModel(factory = DashboardViewModelFactory(projectRepository)); Dashboard(vm) { projectId -> activeProjectId = projectId; selectedTab = 2 } }
                             1 -> { val vm: CharacterViewModel = viewModel(factory = CharacterViewModelFactory(characterRepository)); CharacterStudioScreen(vm) }
-                            2 -> { val projectId = activeProjectId; if (projectId == null) { Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) { Text("Choose or create a project first.", color = Color.White); Button(onClick = { selectedTab = 0 }) { Text("Open projects") } } } else SpriteEditorScreen(projectId, database.editorSessionDao()) }
-                            else -> AiSpriteGeneratorScreen()
+                            2 -> { val projectId = activeProjectId; if (projectId == null) { Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) { Text("Choose or create a project first.", color = Color.White); Button(onClick = { selectedTab = 0 }) { Text("Open projects") } } } else SpriteEditorScreen(projectId, database.editorSessionDao(), pendingAiFrames) { pendingAiFrames = emptyList() } }
+                            else -> AiSpriteGeneratorScreen(hasActiveProject = activeProjectId != null, onUseFrames = { frames -> pendingAiFrames = frames; selectedTab = 2 })
                         }
                     }
                 }
