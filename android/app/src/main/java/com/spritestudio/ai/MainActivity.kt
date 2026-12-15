@@ -21,6 +21,7 @@ import com.spritestudio.ai.ui.characters.CharacterViewModel
 import com.spritestudio.ai.ui.characters.CharacterViewModelFactory
 import com.spritestudio.ai.ui.characters.CharacterStudioScreen
 import com.spritestudio.ai.ui.editor.SpriteEditorScreen
+import com.spritestudio.ai.ui.ai.AiSpriteGeneratorScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,13 +38,15 @@ class MainActivity : ComponentActivity() {
                         NavigationBarItem(selected = selectedTab == 0, onClick = { selectedTab = 0 }, icon = { Text("⌂") }, label = { Text("Projects") })
                         NavigationBarItem(selected = selectedTab == 1, onClick = { selectedTab = 1 }, icon = { Text("▧") }, label = { Text("Characters") })
                         NavigationBarItem(selected = selectedTab == 2, onClick = { selectedTab = 2 }, icon = { Text("▶") }, label = { Text("Editor") })
+                        NavigationBarItem(selected = selectedTab == 3, onClick = { selectedTab = 3 }, icon = { Text("✦") }, label = { Text("AI Draw") })
                     }
                 }) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         when (selectedTab) {
                             0 -> { val vm: DashboardViewModel = viewModel(factory = DashboardViewModelFactory(projectRepository)); Dashboard(vm) { projectId -> activeProjectId = projectId; selectedTab = 2 } }
                             1 -> { val vm: CharacterViewModel = viewModel(factory = CharacterViewModelFactory(characterRepository)); CharacterStudioScreen(vm) }
-                            else -> { val projectId = activeProjectId; if (projectId == null) { Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) { Text("Choose or create a project first.", color = Color.White); Button(onClick = { selectedTab = 0 }) { Text("Open projects") } } } else SpriteEditorScreen(projectId, database.editorSessionDao()) }
+                            2 -> { val projectId = activeProjectId; if (projectId == null) { Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) { Text("Choose or create a project first.", color = Color.White); Button(onClick = { selectedTab = 0 }) { Text("Open projects") } } } else SpriteEditorScreen(projectId, database.editorSessionDao()) }
+                            else -> AiSpriteGeneratorScreen()
                         }
                     }
                 }
