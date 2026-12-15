@@ -1,5 +1,4 @@
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi import APIRouter, HTTPException, Response, UploadFile, File, Form
 import httpx
 from .ai_engine import SpritePromptRequest, build_sprite_prompt, ask_text_provider, generate_sprite_image
 
@@ -23,21 +22,54 @@ async def refine_sprite_prompt(payload: SpritePromptRequest):
         raise HTTPException(status_code=502, detail="AI provider request failed or returned an invalid response") from exc
 
 
+def _image_response(image_bytes: bytes, model: str) -> Response:
+    return Response(
+        content=image_bytes,
+        media_type="image/png",
+        headers={
+            "Content-Disposition": 'attachment; filename="ai-sprite-draft.png"',
+            "X-Sprite-Provider": "openai-compatible-images",
+            "X-Sprite-Model": model,
+        },
+    )
+
+
 @router.post("/generate-sprite")
 async def generate_sprite(payload: SpritePromptRequest):
-    """Return a real AI-generated PNG. Requires a separately configured image provider."""
+    """Return an AI-generated PNG from a text prompt."""
     try:
         image_bytes, model = await generate_sprite_image(payload)
-        return Response(
-            content=image_bytes,
-            media_type="image/png",
-            headers={
-                "Content-Disposition": 'attachment; filename="ai-sprite-draft.png"',
-                "X-Sprite-Provider": "openai-compatible-images",
-                "X-Sprite-Model": model,
-            },
-        )
+        return _image_response(image_bytes, model)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="AI image generation failed or returned an invalid image") from exc
+
+
+@router.post("/generate-sprite-with-reference")
+async def generate_sprite_with_reference(
+    image: UploadFile = File(...),
+    character_description: str = Form(..., min_length=3, max_length=1200),
+    animation: str = Form("idle", min_length=2, max_length=40),
+    frame_count: int = Form(8, ge=1, le=32),
+    background: str = Form("transparent", pattern="^(transparent|green)$"),
+):
+    """Use an uploaded image as a visual identity reference for sprite generation."""
+    if image.content_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Reference must be PNG, JPEG, or WEBP.")
+    image_bytes = await image.read()
+    if not image_bytes or len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Reference image must be between 1 byte and 10 MB.")
+    payload = SpritePromptRequest(
+        character_description=character_description,
+        animation=animation,
+        frame_count=frame_count,
+        background=background,
+    )
+    try:
+        result, model = await generate_sprite_image(payload, image_bytes, image.filename or "character-reference.png")
+        return _image_response(result, model)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Reference-guided image generation failed or returned an invalid image") from exc
