@@ -76,6 +76,22 @@ fun AiSpriteGeneratorScreen(
         }
     }
 
+    LaunchedEffect(savedCharacters) {
+        val savedProfile = savedCharacters.firstOrNull { it.id == selectedCharacterId }
+        if (savedProfile != null && referenceUri == null) {
+            description = listOf(
+                savedProfile.description,
+                savedProfile.outfit,
+                if (savedProfile.palette.isNotBlank()) "Color palette: ${savedProfile.palette}" else ""
+            ).filter { it.isNotBlank() }.joinToString(". ")
+            referenceUri = Uri.fromFile(File(savedProfile.imagePath))
+            message = "Restored character profile: ${savedProfile.name}."
+        } else if (selectedCharacterId != null && savedCharacters.isNotEmpty() && savedProfile == null) {
+            selectedCharacterId = null
+            profilePreferences.edit().remove("selected_character_id").apply()
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("AI SPRITE GENERATOR", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
         Text("Describe it. Let AI draw it.", color = Color.White, style = MaterialTheme.typography.headlineSmall)
