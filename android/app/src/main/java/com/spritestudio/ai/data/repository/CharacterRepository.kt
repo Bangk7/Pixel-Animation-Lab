@@ -45,7 +45,7 @@ class CharacterRepository(
     }
 
     suspend fun saveVariant(character: CharacterEntity, name: String, source: Uri, notes: String) = withContext(Dispatchers.IO) {
-        val folder = File(context.filesDir, "characters", "variants").apply { mkdirs() }
+        val folder = File(File(context.filesDir, "characters"), "variants").apply { mkdirs() }
         val target = File(folder, "${UUID.randomUUID()}.img")
         val input = context.contentResolver.openInputStream(source) ?: error("Cannot read selected variant image")
         try {
