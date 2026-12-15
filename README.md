@@ -34,9 +34,11 @@ Image generation currently returns a single PNG draft. Reference conditioning se
 cd backend
 python -m venv .venv
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 \`\`\`
 API docs: http://127.0.0.1:8000/docs
+
+For a physical Android phone on the same Wi-Fi network, set the app's Backend URL to `http://<COMPUTER-LAN-IP>:8000/` (for example `http://192.168.1.10:8000/`). Find the computer's LAN IPv4 address in its network settings. Keep the phone and computer on the same network and allow inbound TCP port 8000 in the computer firewall. `10.0.2.2` is only for the Android Emulator, not a physical phone.
 
 Tests: \`cd backend && pip install -r requirements.txt && pytest\`
 
