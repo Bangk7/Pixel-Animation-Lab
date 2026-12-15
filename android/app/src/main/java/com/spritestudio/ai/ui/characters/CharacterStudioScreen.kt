@@ -137,9 +137,9 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
                                 require(source.exists()) { "Original character reference image is missing." }
                                 val bytes = source.readBytes()
                                 require(bytes.isNotEmpty() && bytes.size <= 10 * 1024 * 1024) { "Reference image must be between 1 byte and 10 MB." }
-                                val mime = when (source.extension.lowercase()) {
-                                    "jpg", "jpeg" -> "image/jpeg"
-                                    "webp" -> "image/webp"
+                                val mime = when {
+                                    bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
+                                    bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> "image/jpeg"
                                     else -> "image/png"
                                 }
                                 val imagePart = MultipartBody.Part.createFormData("image", source.name, bytes.toRequestBody(mime.toMediaTypeOrNull()))
@@ -173,8 +173,9 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
                             val variantLabel = prompt.take(48).ifBlank { "AI outfit variant" }
                             vm.saveVariant(
                                 character, variantLabel, android.net.Uri.fromFile(generated), prompt,
-                                { error -> message = error; generating = false },
+                                { error -> generated.delete(); message = error; generating = false },
                                 {
+                                    generated.delete()
                                     aiPrompt = ""
                                     variantName = ""
                                     variantNotes = ""
