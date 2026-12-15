@@ -40,6 +40,21 @@ class CharacterRepository(
         character
     }
 
+    suspend fun updateCharacter(
+        existing: CharacterEntity,
+        name: String,
+        description: String,
+        outfit: String,
+        palette: String
+    ) = withContext(Dispatchers.IO) {
+        dao.insert(existing.copy(
+            name = name.trim().ifBlank { existing.name },
+            description = description.trim(),
+            outfit = outfit.trim(),
+            palette = palette.trim()
+        ))
+    }
+
     suspend fun deleteCharacter(character: CharacterEntity) = withContext(Dispatchers.IO) {
         File(character.imagePath).delete()
         dao.deleteById(character.id)
