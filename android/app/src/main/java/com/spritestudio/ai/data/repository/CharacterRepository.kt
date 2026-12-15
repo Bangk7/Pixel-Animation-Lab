@@ -16,7 +16,13 @@ class CharacterRepository(
 ) {
     fun observeCharacters(): Flow<List<CharacterEntity>> = dao.observeAll()
 
-    suspend fun importCharacter(name: String, source: Uri): CharacterEntity = withContext(Dispatchers.IO) {
+    suspend fun importCharacter(
+        name: String,
+        source: Uri,
+        description: String,
+        outfit: String,
+        palette: String
+    ): CharacterEntity = withContext(Dispatchers.IO) {
         val folder = File(context.filesDir, "characters").apply { mkdirs() }
         val target = File(folder, "${UUID.randomUUID()}.img")
         val input = context.contentResolver.openInputStream(source)
@@ -25,7 +31,10 @@ class CharacterRepository(
         val character = CharacterEntity(
             id = UUID.randomUUID().toString(),
             name = name.trim().ifBlank { "New character" },
-            imagePath = target.absolutePath
+            imagePath = target.absolutePath,
+            description = description.trim(),
+            outfit = outfit.trim(),
+            palette = palette.trim()
         )
         dao.insert(character)
         character
