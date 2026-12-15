@@ -142,7 +142,7 @@ fun EquipmentDesignerScreen() {
         }
         Box(
             Modifier.fillMaxWidth().height(270.dp).background(Color(0xFF303541), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.TopStart
         ) {
             if (characterUri != null) {
                 AsyncImage(model = characterUri, contentDescription = "Nhân vật thử trang bị", modifier = Modifier.fillMaxSize().padding(8.dp))
