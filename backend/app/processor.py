@@ -68,19 +68,25 @@ def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True, f
     height = frame_height if frame_height is not None else max(frame.height for frame in frames)
     if not (1 <= width <= 512 and 1 <= height <= 512):
         raise ValueError("GIF frame dimensions must be between 1 and 512")
-    rgb_frames = []
+    rgba_frames = []
     for source in frames:
         frame = source.convert("RGBA")
         frame.thumbnail((width, height), Image.Resampling.NEAREST)
         canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         canvas.alpha_composite(frame, ((width - frame.width) // 2, (height - frame.height) // 2))
-        rgb_frames.append(canvas.convert("RGB"))
+        rgba_frames.append(canvas)
 
-    contact_sheet = Image.new("RGB", (width * len(rgb_frames), height))
-    for index, frame in enumerate(rgb_frames):
-        contact_sheet.paste(frame, (index * width, 0))
-    palette = contact_sheet.quantize(colors=256)
-    paletted = [frame.quantize(palette=palette) for frame in rgb_frames]
+    contact_sheet = Image.new("RGB", (width * len(rgba_frames), height), (0, 0, 0))
+    for index, frame in enumerate(rgba_frames):
+        contact_sheet.paste(frame.convert("RGB"), (index * width, 0), frame.getchannel("A"))
+    palette = contact_sheet.quantize(colors=255)
+    paletted = []
+    for frame in rgba_frames:
+        indexed = frame.convert("RGB").quantize(palette=palette)
+        transparent_mask = frame.getchannel("A").point(lambda alpha: 255 if alpha < 128 else 0)
+        indexed.paste(255, mask=transparent_mask)
+        indexed.info["transparency"] = 255
+        paletted.append(indexed)
 
     output = BytesIO()
     paletted[0].save(
@@ -91,6 +97,7 @@ def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True, f
         duration=round(1000 / fps),
         loop=0 if loop else 1,
         disposal=2,
+        transparency=255,
         optimize=False,
     )
     return output.getvalue()
