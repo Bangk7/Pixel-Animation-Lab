@@ -11,6 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 abstract class SpriteStudioDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
     abstract fun characterDao(): CharacterDao
+    abstract fun editorSessionDao(): EditorSessionDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
