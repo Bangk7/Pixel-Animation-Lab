@@ -13,8 +13,8 @@ class DashboardViewModel(private val repository: ProjectRepository) : ViewModel(
     val projects: StateFlow<List<ProjectEntity>> = repository.observeProjects()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun createProject(name: String) {
-        viewModelScope.launch { repository.createLocalProject(name) }
+    fun createProject(name: String, onCreated: (String) -> Unit = {}) {
+        viewModelScope.launch { onCreated(repository.createLocalProject(name).id) }
     }
 
     fun deleteProject(id: String) {

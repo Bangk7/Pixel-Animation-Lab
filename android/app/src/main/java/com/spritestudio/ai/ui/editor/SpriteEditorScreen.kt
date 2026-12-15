@@ -5,11 +5,14 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.content.ContentValues
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.spritestudio.ai.data.local.EditorSessionDao
+import com.spritestudio.ai.data.local.EditorSessionEntity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -35,20 +38,53 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun SpriteEditorScreen() {
+fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val frames = remember { mutableStateListOf<Uri>() }
+    val frames = remember(projectId) { mutableStateListOf<Uri>() }
+    var restoring by remember(projectId) { mutableStateOf(true) }
     var selected by remember { mutableIntStateOf(0) }
     var fps by remember { mutableIntStateOf(8) }
     var columns by remember { mutableIntStateOf(4) }
     var playing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+        }
         frames.addAll(uris)
         if (frames.isNotEmpty() && selected >= frames.size) selected = frames.lastIndex
         message = if (uris.isNotEmpty()) "Imported ${uris.size} frame(s)." else message
+    }
+    LaunchedEffect(projectId) {
+        restoring = true
+        frames.clear()
+        selected = 0
+        fps = 8
+        columns = 4
+        val saved = withContext(Dispatchers.IO) { sessionDao.get(projectId) }
+        if (saved != null) {
+            val storedUris = org.json.JSONArray(saved.frameUris)
+            for (index in 0 until storedUris.length()) {
+                runCatching { Uri.parse(storedUris.getString(index)) }.getOrNull()?.let(frames::add)
+            }
+            fps = saved.fps.coerceIn(1, 24)
+            columns = saved.columns.coerceIn(1, 12)
+            selected = saved.selectedFrame.coerceIn(0, (frames.size - 1).coerceAtLeast(0))
+            message = if (frames.isNotEmpty()) "Restored ${frames.size} saved frame(s)." else ""
+        }
+        restoring = false
+    }
+    LaunchedEffect(projectId, frames.toList(), fps, columns, selected, restoring) {
+        if (!restoring) {
+            kotlinx.coroutines.delay(300)
+            val json = org.json.JSONArray()
+            frames.forEach { json.put(it.toString()) }
+            withContext(Dispatchers.IO) {
+                sessionDao.upsert(EditorSessionEntity(projectId, json.toString(), fps, columns, selected))
+            }
+        }
     }
     LaunchedEffect(playing, fps, frames.size) {
         while (playing && frames.isNotEmpty()) {
@@ -68,7 +104,7 @@ fun SpriteEditorScreen() {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("＋ Import frames") }
+            Button(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f)) { Text("＋ Import frames") }
             OutlinedButton(onClick = { playing = !playing }, enabled = frames.isNotEmpty(), modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "▶ Preview") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
