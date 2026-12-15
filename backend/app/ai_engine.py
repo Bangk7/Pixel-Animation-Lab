@@ -61,15 +61,33 @@ async def ask_text_provider(prompt: str) -> str:
         return payload["choices"][0]["message"]["content"]
 
 
-async def generate_sprite_image(data: SpritePromptRequest) -> tuple[bytes, str]:
-    """Generate one actual image through an OpenAI Images-compatible endpoint."""
+async def _decode_provider_image(response: httpx.Response) -> tuple[bytes, str]:
+    response.raise_for_status()
+    payload = response.json()
+    item = payload["data"][0]
+    if item.get("b64_json"):
+        image_bytes = base64.b64decode(item["b64_json"], validate=True)
+    elif item.get("url"):
+        image_response = await response._request.extensions.get("client").get(item["url"])
+        image_response.raise_for_status()
+        image_bytes = image_response.content
+    else:
+        raise ValueError("Image provider returned neither b64_json nor url.")
+    try:
+        with Image.open(BytesIO(image_bytes)) as image:
+            image.verify()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Image provider returned an invalid image.") from exc
+    return image_bytes, payload.get("model", os.getenv("SPRITE_IMAGE_MODEL", "gpt-image-1"))
+
+
+async def generate_sprite_image(data: SpritePromptRequest, reference_image: bytes | None = None, reference_filename: str = "character-reference.png") -> tuple[bytes, str]:
+    """Generate a sprite image, optionally conditioning it on an uploaded character reference."""
     api_key = os.getenv("SPRITE_IMAGE_API_KEY")
     base_url = os.getenv("SPRITE_IMAGE_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("SPRITE_IMAGE_MODEL", "gpt-image-1")
     if not api_key:
-        raise RuntimeError(
-            "AI image provider is not configured. Set SPRITE_IMAGE_API_KEY on the backend."
-        )
+        raise RuntimeError("AI image provider is not configured. Set SPRITE_IMAGE_API_KEY on the backend.")
 
     prompt = (
         build_sprite_prompt(data)
@@ -78,19 +96,21 @@ async def generate_sprite_image(data: SpritePromptRequest) -> tuple[bytes, str]:
         + "The requested per-cell pixel dimensions describe the intended grid; output is a draft image "
         + "that may need pixel-grid slicing and cleanup before game use."
     )
+    headers = {"Authorization": f"Bearer {api_key}"}
     async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(
-            f"{base_url}/images/generations",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "model": model,
-                "prompt": prompt,
-                "size": "1024x1024",
-                "quality": "medium",
-                "output_format": "png",
-                "n": 1,
-            },
-        )
+        if reference_image:
+            files = {"image": (reference_filename, reference_image, "image/png")}
+            data_fields = {
+                "model": model, "prompt": prompt, "size": "1024x1024",
+                "quality": "medium", "output_format": "png", "n": "1"
+            }
+            response = await client.post(f"{base_url}/images/edits", headers=headers, data=data_fields, files=files)
+        else:
+            response = await client.post(
+                f"{base_url}/images/generations",
+                headers=headers,
+                json={"model": model, "prompt": prompt, "size": "1024x1024", "quality": "medium", "output_format": "png", "n": 1},
+            )
         response.raise_for_status()
         payload = response.json()
         item = payload["data"][0]
