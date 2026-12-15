@@ -1,13 +1,18 @@
 package com.spritestudio.ai.data.remote
 
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.Part
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Streaming
+import retrofit2.http.PartMap
 
 data class ProjectRequest(val name: String)
 data class ProjectDto(val id: String, val name: String, val created_at: String? = null)
@@ -33,4 +38,14 @@ interface SpriteStudioApi {
     @Streaming
     @POST("api/ai/generate-sprite")
     suspend fun generateSprite(@Body request: SpriteGenerationRequest): Response<ResponseBody>
+    @Multipart
+    @Streaming
+    @POST("api/ai/generate-sprite-with-reference")
+    suspend fun generateSpriteWithReference(
+        @Part image: MultipartBody.Part,
+        @Part("character_description") description: RequestBody,
+        @Part("animation") animation: RequestBody,
+        @Part("frame_count") frameCount: RequestBody,
+        @Part("background") background: RequestBody
+    ): Response<ResponseBody>
 }
