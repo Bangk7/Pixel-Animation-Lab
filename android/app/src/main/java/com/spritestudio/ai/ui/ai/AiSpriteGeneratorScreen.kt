@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.spritestudio.ai.data.local.CharacterEntity
+import com.spritestudio.ai.ui.characters.CharacterViewModel
+import kotlinx.coroutines.flow.flowOf
 import com.spritestudio.ai.data.remote.ApiClient
 import com.spritestudio.ai.data.remote.SpriteGenerationRequest
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,7 @@ import java.io.File
 fun AiSpriteGeneratorScreen(
     hasActiveProject: Boolean,
     savedCharacters: List<CharacterEntity> = emptyList(),
+    characterViewModel: CharacterViewModel? = null,
     onUseFrames: (List<Uri>) -> Unit
 ) {
     val context = LocalContext.current
@@ -60,6 +63,12 @@ fun AiSpriteGeneratorScreen(
     val profilePreferences = remember { context.getSharedPreferences("ai_draw_preferences", android.content.Context.MODE_PRIVATE) }
     var selectedCharacterId by remember { mutableStateOf(profilePreferences.getString("selected_character_id", null)) }
     var profileMenuExpanded by remember { mutableStateOf(false) }
+    var variantMenuExpanded by remember { mutableStateOf(false) }
+    var selectedVariantId by remember { mutableStateOf(profilePreferences.getString("selected_variant_id", null)) }
+    val selectedCharacter = savedCharacters.firstOrNull { it.id == selectedCharacterId }
+    val variantsFlow = remember(selectedCharacterId, characterViewModel) { if (selectedCharacterId != null && characterViewModel != null) characterViewModel.observeVariants(selectedCharacterId!!) else flowOf(emptyList()) }
+    val savedVariants by variantsFlow.collectAsState(initial = emptyList())
+    val selectedVariant = savedVariants.firstOrNull { it.id == selectedVariantId }
     var gridColumns by remember { mutableStateOf("4") }
     var gridRows by remember { mutableStateOf("2") }
     var slicing by remember { mutableStateOf(false) }
@@ -71,7 +80,8 @@ fun AiSpriteGeneratorScreen(
             } catch (_: SecurityException) { }
             referenceUri = uri
             selectedCharacterId = null
-            profilePreferences.edit().remove("selected_character_id").apply()
+            selectedVariantId = null
+            profilePreferences.edit().remove("selected_character_id").remove("selected_variant_id").apply()
             message = "Reference image selected. The image will be sent to the configured image provider."
         }
     }
@@ -88,8 +98,15 @@ fun AiSpriteGeneratorScreen(
             message = "Restored character profile: ${savedProfile.name}."
         } else if (selectedCharacterId != null && savedCharacters.isNotEmpty() && savedProfile == null) {
             selectedCharacterId = null
-            profilePreferences.edit().remove("selected_character_id").apply()
+            selectedVariantId = null
+            profilePreferences.edit().remove("selected_character_id").remove("selected_variant_id").apply()
         }
+    }
+
+    LaunchedEffect(savedVariants, selectedCharacterId) {
+        val chosen = savedVariants.firstOrNull { it.id == selectedVariantId }
+        if (chosen != null) referenceUri = Uri.fromFile(File(chosen.imagePath))
+        else if (selectedVariantId != null && savedVariants.isNotEmpty()) { selectedVariantId = null; profilePreferences.edit().remove("selected_variant_id").apply() }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -105,7 +122,8 @@ fun AiSpriteGeneratorScreen(
                     savedCharacters.forEach { character ->
                         DropdownMenuItem(text = { Text(character.name) }, onClick = {
                             selectedCharacterId = character.id
-                            profilePreferences.edit().putString("selected_character_id", character.id).apply()
+                            selectedVariantId = null
+                            profilePreferences.edit().putString("selected_character_id", character.id).remove("selected_variant_id").apply()
                             description = listOf(character.description, character.outfit, if (character.palette.isNotBlank()) "Color palette: ${character.palette}" else "").filter { it.isNotBlank() }.joinToString(". ")
                             referenceUri = Uri.fromFile(File(character.imagePath))
                             profileMenuExpanded = false
@@ -114,6 +132,34 @@ fun AiSpriteGeneratorScreen(
                     }
                 }
             }
+        }
+        if (selectedCharacter != null && savedVariants.isNotEmpty()) {
+            Box {
+                OutlinedButton(onClick = { variantMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(selectedVariant?.name ?: "Base design · " + selectedCharacter.name)
+                }
+                DropdownMenu(expanded = variantMenuExpanded, onDismissRequest = { variantMenuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("Base design · " + selectedCharacter.name) }, onClick = {
+                        selectedVariantId = null
+                        profilePreferences.edit().remove("selected_variant_id").apply()
+                        description = listOf(selectedCharacter.description, selectedCharacter.outfit, if (selectedCharacter.palette.isNotBlank()) "Color palette: " + selectedCharacter.palette else "").filter { it.isNotBlank() }.joinToString(". ")
+                        referenceUri = Uri.fromFile(File(selectedCharacter.imagePath))
+                        variantMenuExpanded = false
+                        message = "Using the base character design."
+                    })
+                    savedVariants.forEach { variant ->
+                        DropdownMenuItem(text = { Text(variant.name) }, onClick = {
+                            selectedVariantId = variant.id
+                            profilePreferences.edit().putString("selected_variant_id", variant.id).apply()
+                            description = listOf(selectedCharacter.description, variant.name, variant.notes, if (selectedCharacter.palette.isNotBlank()) "Color palette: " + selectedCharacter.palette else "").filter { it.isNotBlank() }.joinToString(". ")
+                            referenceUri = Uri.fromFile(File(variant.imagePath))
+                            variantMenuExpanded = false
+                            message = "Using design variant: " + variant.name + "."
+                        })
+                    }
+                }
+            }
+            Text("The selected variant image is used as the visual reference for generation.", color = Color(0xFFB7B9C5), style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL") }, supportingText = { Text("Emulator default: http://10.0.2.2:8000/") }, singleLine = true)
         OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Character description") }, minLines = 3)
@@ -125,7 +171,8 @@ fun AiSpriteGeneratorScreen(
             TextButton(onClick = {
                 referenceUri = null
                 selectedCharacterId = null
-                profilePreferences.edit().remove("selected_character_id").apply()
+                selectedVariantId = null
+                profilePreferences.edit().remove("selected_character_id").remove("selected_variant_id").apply()
             }) { Text("Remove reference image") }
         }
         Text("ANIMATION PRESETS", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
