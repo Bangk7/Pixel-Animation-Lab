@@ -12,6 +12,8 @@ Android-first AI-assisted sprite-sheet studio for 2D games.
 - \`POST /api/ai/sprite-prompt\`: build a structured sprite-sheet prompt locally.
 - \`POST /api/ai/refine-prompt\`: optionally refine the prompt with an OpenAI-compatible text model.
 - \`POST /api/ai/generate-sprite\`: generate an actual PNG draft through an OpenAI Images-compatible provider.
+- \`POST /api/ai/generate-sprite-with-reference\`: generate a draft conditioned on an uploaded character reference image.
+- Android AI Studio includes directional/action presets (walk up/down/left/right, run, attack, hurt, meditate, idle), editable motion instructions, reference-image selection, grid slicing, and handoff to Sprite Editor.
 
 Image generation is separate from DeepSeek text refinement. Configure these variables on the backend deployment (never in the APK or source control):
 - \`SPRITE_IMAGE_API_KEY\`: image provider API key.
@@ -20,7 +22,7 @@ Image generation is separate from DeepSeek text refinement. Configure these vari
 
 Text refinement uses \`SPRITE_AI_API_KEY\`, \`SPRITE_AI_BASE_URL\`, and \`SPRITE_AI_MODEL\`.
 
-The first image-generation milestone produces a single PNG draft from text. Reference-image conditioning, automatic frame extraction, exact per-cell pixel snapping, and Android UI integration are follow-up milestones; generated output is not yet guaranteed to be a production-ready sprite sheet.
+Image generation currently returns a single PNG draft. Reference conditioning sends the selected image to the configured image provider; it can guide appearance but cannot guarantee exact identity or outfit consistency. The Android app can slice the returned PNG into equal grid cells and import them into Sprite Editor. Slicing does not infer animation poses or repair an incorrectly arranged sheet, so inspect the draft and grid before importing.
 
 ## Repository
 - \`android/\`: Android application.
