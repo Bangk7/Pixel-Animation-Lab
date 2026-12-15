@@ -1,13 +1,14 @@
 import os
 import sqlite3
 import uuid
+import zipfile
 from pathlib import Path
 from io import BytesIO
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
-from .processor import compose_sprite_sheet, encode_png, encode_gif
+from .processor import compose_sprite_sheet, encode_png, encode_gif, slice_sprite_sheet
 from .ai_routes import router as ai_router
 
 DATA_DIR = Path(os.getenv("SPRITE_STUDIO_DATA", "./data")).resolve()
@@ -15,7 +16,7 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "projects.sqlite3"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
-app = FastAPI(title="Sprite Studio AI API", version="1.4.0")
+app = FastAPI(title="Sprite Studio AI API", version="1.5.0")
 app.include_router(ai_router)
 
 def db_connection():
@@ -34,7 +35,7 @@ class ProjectCreate(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sprite-studio-api", "version": "1.4.0"}
+    return {"status": "ok", "service": "sprite-studio-api", "version": "1.5.0"}
 
 @app.get("/api/projects")
 def list_projects():
@@ -101,6 +102,28 @@ async def create_sprite_sheet(files: list[UploadFile] = File(...), frame_width: 
         result = compose_sprite_sheet(frames, frame_width, frame_height, columns, background)
         return Response(encode_png(result), media_type="image/png", headers={"Content-Disposition": 'attachment; filename="sprite-sheet.png"'})
     except ValueError as exc: raise HTTPException(400, str(exc)) from exc
+
+@app.post("/api/spritesheets/slice")
+async def slice_uploaded_sprite_sheet(file: UploadFile = File(...), columns: int = Form(..., ge=1, le=32), rows: int = Form(..., ge=1, le=32)):
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(415, "Only PNG, JPEG and WEBP sprite sheets are supported")
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Sprite sheet exceeds 10 MB limit")
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            source.load()
+            frames = slice_sprite_sheet(source, columns, rows)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise HTTPException(400, "Uploaded sprite sheet is not a valid image") from exc
+
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for index, frame in enumerate(frames):
+            bundle.writestr(f"frame_{index:03d}.png", encode_png(frame))
+    return Response(archive.getvalue(), media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="sprite-frames.zip"'})
 
 @app.post("/api/animations/export-gif")
 async def export_animation_gif(files: list[UploadFile] = File(...), fps: int = Form(8, ge=1, le=30), loop: bool = Form(True)):

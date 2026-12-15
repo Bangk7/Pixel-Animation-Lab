@@ -34,6 +34,23 @@ def compose_sprite_sheet(
     return sheet
 
 
+def slice_sprite_sheet(image: Image.Image, columns: int, rows: int) -> list[Image.Image]:
+    """Split a sheet into equal cells in row-major order without rescaling."""
+    if not (1 <= columns <= 32 and 1 <= rows <= 32):
+        raise ValueError("Rows and columns must be between 1 and 32")
+    if image.width % columns or image.height % rows:
+        raise ValueError("Image dimensions must divide evenly by the selected grid")
+    width, height = image.width // columns, image.height // rows
+    if width < 1 or height < 1:
+        raise ValueError("Each sprite cell must be at least one pixel")
+    rgba = image.convert("RGBA")
+    return [
+        rgba.crop((col * width, row * height, (col + 1) * width, (row + 1) * height))
+        for row in range(rows)
+        for col in range(columns)
+    ]
+
+
 def encode_png(image: Image.Image) -> bytes:
     output = BytesIO()
     image.save(output, format="PNG", optimize=True)
@@ -57,8 +74,6 @@ def encode_gif(frames: Iterable[Image.Image], fps: int = 8, loop: bool = True) -
         canvas.alpha_composite(frame, ((width - frame.width) // 2, (height - frame.height) // 2))
         rgb_frames.append(canvas.convert("RGB"))
 
-    # Build one shared palette from every frame. A palette made from frame 0
-    # alone collapses colors that only appear in later frames (e.g. red -> blue).
     contact_sheet = Image.new("RGB", (width * len(rgb_frames), height))
     for index, frame in enumerate(rgb_frames):
         contact_sheet.paste(frame, (index * width, 0))
