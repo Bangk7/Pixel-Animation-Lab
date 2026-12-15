@@ -20,6 +20,9 @@ interface CharacterDao {
     @Query("SELECT * FROM character_variants WHERE characterId = :characterId ORDER BY createdAt DESC")
     fun observeVariants(characterId: String): Flow<List<CharacterVariantEntity>>
 
+    @Query("SELECT * FROM character_variants WHERE characterId = :characterId")
+    suspend fun getVariants(characterId: String): List<CharacterVariantEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVariant(variant: CharacterVariantEntity)
 
