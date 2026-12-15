@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun AiSpriteGeneratorScreen() {
+fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<android.net.Uri>) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var serverUrl by remember { mutableStateOf("http://10.0.2.2:8000/") }
