@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -31,6 +32,17 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
     var serverUrl by remember { mutableStateOf("http://10.0.2.2:8000/") }
     var description by remember { mutableStateOf("A young xianxia sword cultivator, long dark hair, deep-sea-blue robe with silver trim, holding a spirit sword") }
     var animation by remember { mutableStateOf("idle") }
+    val motionPresets = listOf(
+        "Idle" to "idle: subtle breathing and gentle hair or cloth movement, keep the character centered",
+        "Walk down" to "walk down: 8 distinct sequential walking poses facing toward the camera, loopable",
+        "Walk up" to "walk up: 8 distinct sequential walking poses facing away from the camera, loopable",
+        "Walk left" to "walk left: 8 distinct sequential walking poses facing left, loopable",
+        "Walk right" to "walk right: 8 distinct sequential walking poses facing right, loopable",
+        "Run" to "run left: 6 distinct sequential running poses facing left, loopable",
+        "Attack" to "attack: 5 sequential readable sword attack poses with consistent character proportions",
+        "Hurt" to "hurt: 3 sequential reaction poses, preserve the same character design",
+        "Meditate" to "meditation: 4 calm seated poses with a subtle aura matching the outfit"
+    )
     var frameCount by remember { mutableStateOf("8") }
     var background by remember { mutableStateOf("transparent") }
     var loading by remember { mutableStateOf(false) }
@@ -64,8 +76,14 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<Uri>) 
             AsyncImage(model = uri, contentDescription = "Selected character reference", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit)
             TextButton(onClick = { referenceUri = null }) { Text("Remove reference image") }
         }
+        Text("ANIMATION PRESETS", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            motionPresets.forEach { (label, prompt) ->
+                FilterChip(selected = animation == prompt || (label == "Idle" && animation == "idle"), onClick = { animation = prompt }, label = { Text(label) })
+            }
+        }
+        OutlinedTextField(value = animation, onValueChange = { animation = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Animation instruction (editable)") }, minLines = 2)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = animation, onValueChange = { animation = it }, modifier = Modifier.weight(1f), label = { Text("Animation") }, singleLine = true)
             OutlinedTextField(value = frameCount, onValueChange = { frameCount = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Frames (draft)") }, singleLine = true)
         }
         OutlinedTextField(value = background, onValueChange = { background = if (it.equals("green", true)) "green" else "transparent" }, modifier = Modifier.fillMaxWidth(), label = { Text("Background: transparent or green") }, singleLine = true)
