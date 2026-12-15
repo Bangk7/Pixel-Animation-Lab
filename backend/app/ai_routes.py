@@ -50,7 +50,7 @@ async def generate_sprite(payload: SpritePromptRequest):
 async def generate_sprite_with_reference(
     image: UploadFile = File(...),
     character_description: str = Form(..., min_length=3, max_length=1200),
-    animation: str = Form("idle", min_length=2, max_length=40),
+    animation: str = Form("idle", min_length=2, max_length=1200),
     frame_count: int = Form(8, ge=1, le=32),
     background: str = Form("transparent", pattern="^(transparent|green)$"),
 ):
