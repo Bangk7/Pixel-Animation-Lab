@@ -21,9 +21,7 @@ class CharacterRepository(
         val target = File(folder, "${UUID.randomUUID()}.img")
         val input = context.contentResolver.openInputStream(source)
             ?: error("Cannot read selected image")
-        input.use { stream ->
-            target.outputStream().use { output -> stream.copyTo(output) }
-        }
+        input.use { stream -> target.outputStream().use(stream::copyTo) }
         val character = CharacterEntity(
             id = UUID.randomUUID().toString(),
             name = name.trim().ifBlank { "New character" },

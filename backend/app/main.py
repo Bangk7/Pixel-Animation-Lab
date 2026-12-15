@@ -8,13 +8,15 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
 from .processor import compose_sprite_sheet, encode_png
+from .ai_routes import router as ai_router
 
 DATA_DIR = Path(os.getenv("SPRITE_STUDIO_DATA", "./data")).resolve()
 UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "projects.sqlite3"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp"}
-app = FastAPI(title="Sprite Studio AI API", version="1.0.0")
+app = FastAPI(title="Sprite Studio AI API", version="1.3.0")
+app.include_router(ai_router)
 
 def db_connection():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -32,7 +34,7 @@ class ProjectCreate(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sprite-studio-api", "version": "1.0.0"}
+    return {"status": "ok", "service": "sprite-studio-api", "version": "1.3.0"}
 
 @app.get("/api/projects")
 def list_projects():
