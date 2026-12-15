@@ -1,0 +1,27 @@
+package com.spritestudio.ai.ui.characters
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.spritestudio.ai.data.local.CharacterEntity
+import com.spritestudio.ai.data.repository.CharacterRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class CharacterViewModel(private val repository: CharacterRepository) : ViewModel() {
+    val characters: StateFlow<List<CharacterEntity>> = repository.observeCharacters()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun importCharacter(name: String, uri: Uri, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { repository.importCharacter(name, uri) }
+                .onFailure { onError(it.message ?: "Image import failed") }
+        }
+    }
+
+    fun deleteCharacter(character: CharacterEntity) {
+        viewModelScope.launch { repository.deleteCharacter(character) }
+    }
+}
