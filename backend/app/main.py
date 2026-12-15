@@ -126,9 +126,9 @@ async def slice_uploaded_sprite_sheet(file: UploadFile = File(...), columns: int
     return Response(archive.getvalue(), media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="sprite-frames.zip"'})
 
 @app.post("/api/animations/export-gif")
-async def export_animation_gif(files: list[UploadFile] = File(...), fps: int = Form(8, ge=1, le=30), loop: bool = Form(True)):
+async def export_animation_gif(files: list[UploadFile] = File(...), fps: int = Form(8, ge=1, le=30), loop: bool = Form(True), frame_width: int = Form(64, ge=1, le=512), frame_height: int = Form(64, ge=1, le=512)):
     frames = await read_animation_frames(files)
     try:
-        encoded = encode_gif(frames, fps=fps, loop=loop)
+        encoded = encode_gif(frames, fps=fps, loop=loop, frame_width=frame_width, frame_height=frame_height)
         return Response(encoded, media_type="image/gif", headers={"Content-Disposition": 'attachment; filename="animation.gif"'})
     except ValueError as exc: raise HTTPException(400, str(exc)) from exc
