@@ -39,7 +39,8 @@ fun AiSpriteGeneratorScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var serverUrl by remember { mutableStateOf("http://10.0.2.2:8000/") }
+    val backendPreferences = remember { context.getSharedPreferences("ai_draw_preferences", android.content.Context.MODE_PRIVATE) }
+    var serverUrl by remember { mutableStateOf(backendPreferences.getString("server_url", "http://10.0.2.2:8000/") ?: "http://10.0.2.2:8000/") }
     var description by remember { mutableStateOf("A young xianxia sword cultivator, long dark hair, deep-sea-blue robe with silver trim, holding a spirit sword") }
     var animation by remember { mutableStateOf("idle") }
     val motionPresets = listOf(
@@ -169,7 +170,7 @@ fun AiSpriteGeneratorScreen(
             }
             Text("The selected variant image is used as the visual reference for generation.", color = Color(0xFFB7B9C5), style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL") }, supportingText = { Text("Emulator default: http://10.0.2.2:8000/") }, singleLine = true)
+        OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it; backendPreferences.edit().putString("server_url", it).apply() }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL") }, supportingText = { Text("Real phone: http://COMPUTER-LAN-IP:8000/ · Emulator: http://10.0.2.2:8000/") }, singleLine = true)
         OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Character description") }, minLines = 3)
         OutlinedButton(onClick = { referencePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (referenceUri == null) "＋ Choose character reference image" else "Change character reference image")
@@ -257,7 +258,10 @@ fun AiSpriteGeneratorScreen(
                         generatedFile = file
                         message = if (referenceUri == null) "AI image generated. Review the draft before slicing." else "Reference-guided image generated. Review identity and outfit consistency before slicing."
                     } catch (error: Exception) {
-                        message = error.message ?: "Could not generate image. Check backend URL and provider configuration."
+                        val detail = error.message.orEmpty()
+                        message = if (detail.contains("10.0.2.2") || detail.contains("Failed to connect") || detail.contains("failed to connect")) {
+                            "Cannot reach backend. On a real phone, replace 10.0.2.2 with your computer LAN IP (for example http://192.168.1.10:8000/). Start the backend with: uvicorn app.main:app --host 0.0.0.0 --port 8000, and allow port 8000 through the computer firewall."
+                        } else detail.ifBlank { "Could not generate image. Check backend URL and provider configuration." }
                     } finally {
                         loading = false
                     }
