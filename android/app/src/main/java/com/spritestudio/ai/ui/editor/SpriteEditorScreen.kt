@@ -17,6 +17,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.spritestudio.ai.data.local.EditorSessionDao
 import com.spritestudio.ai.data.local.EditorSessionEntity
+import com.spritestudio.ai.data.preferences.UserPreferences
+import com.spritestudio.ai.data.remote.ApiClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +39,9 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -45,6 +50,7 @@ import java.util.Locale
 fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialFrames: List<Uri> = emptyList(), onInitialFramesConsumed: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val backendUrl by UserPreferences(context).backendBaseUrl.collectAsState(initial = "http://10.0.2.2:8000/")
     val frames = remember(projectId) { mutableStateListOf<Uri>() }
     var restoring by remember(projectId) { mutableStateOf(true) }
     var selected by remember { mutableIntStateOf(0) }
@@ -52,6 +58,9 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
     var columns by remember { mutableIntStateOf(4) }
     var playing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var gifFps by remember { mutableIntStateOf(8) }
+    var gifSize by remember { mutableIntStateOf(64) }
+    var gifLoop by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("") }
     var clipName by remember(projectId) { mutableStateOf("Idle") }
     var clips by remember(projectId) { mutableStateOf(listOf<AnimationClip>()) }
@@ -224,6 +233,43 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
             if (exporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             else Text("Export sprite sheet PNG")
         }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ANIMATED GIF EXPORT", color = Color(0xFF9BA6FF), fontSize = 12.sp)
+                Text("Xuất clip đang chọn thành GIF động.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Tốc độ", color = Color.White)
+                    Text("${gifFps} FPS", color = Color(0xFFB7C5FF))
+                }
+                Slider(value = gifFps.toFloat(), onValueChange = { gifFps = it.toInt().coerceIn(1, 30) }, valueRange = 1f..30f, steps = 28)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Kích thước mỗi frame", color = Color.White)
+                    Text("${gifSize} × ${gifSize}", color = Color(0xFFB7C5FF))
+                }
+                Slider(value = gifSize.toFloat(), onValueChange = { gifSize = it.toInt().coerceIn(32, 256) }, valueRange = 32f..256f, steps = 13)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = gifLoop, onCheckedChange = { gifLoop = it })
+                    Text("Lặp vô hạn", color = Color.White)
+                }
+                Button(onClick = {
+                    playing = false
+                    exporting = true
+                    message = "Đang tạo GIF…"
+                    scope.launch {
+                        val active = clips.firstOrNull { it.id == activeClipId }
+                        val exportFrames = if (active == null) frames.toList() else frames.toList().subList(active.start.coerceIn(0, frames.size), (active.end + 1).coerceIn(active.start.coerceIn(0, frames.size), frames.size))
+                        val effectiveFps = active?.fps ?: gifFps
+                        val result = withContext(Dispatchers.IO) {
+                            exportAnimationGif(context, exportFrames, backendUrl, effectiveFps, gifSize, gifLoop)
+                        }
+                        exporting = false
+                        message = result
+                    }
+                }, enabled = frames.isNotEmpty() && !exporting, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export GIF")
+                }
+            }
+        }
         if (message.isNotBlank()) Text(message, color = Color(0xFFB7C5FF), fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("FRAMES · " + frames.size, color = Color(0xFF9BA6FF), fontSize = 12.sp)
@@ -302,6 +348,64 @@ private fun saveAnimationClips(context: android.content.Context, projectId: Stri
             file.writeText(array.toString())
             temporary.delete()
         }
+    }
+}
+
+private suspend fun exportAnimationGif(
+    context: android.content.Context,
+    uris: List<Uri>,
+    backendUrl: String,
+    fps: Int,
+    size: Int,
+    loop: Boolean
+): String {
+    if (uris.isEmpty()) return "No frames available for GIF export."
+    return try {
+        val parts = uris.mapIndexed { index, uri ->
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return "Could not read frame ${index + 1}."
+            val mime = context.contentResolver.getType(uri) ?: "image/png"
+            val extension = when (mime) {
+                "image/jpeg" -> "jpg"
+                "image/webp" -> "webp"
+                else -> "png"
+            }
+            MultipartBody.Part.createFormData(
+                "files",
+                "frame_${index.toString().padStart(3, '0')}.$extension",
+                bytes.toRequestBody(mime.toMediaType())
+            )
+        }
+        val plain = "text/plain".toMediaType()
+        val response = ApiClient.create(backendUrl).exportAnimationGif(
+            parts,
+            fps.toString().toRequestBody(plain),
+            loop.toString().toRequestBody(plain),
+            size.toString().toRequestBody(plain),
+            size.toString().toRequestBody(plain)
+        )
+        if (!response.isSuccessful) return "GIF export failed: ${response.errorBody()?.string() ?: response.code().toString()}"
+        val body = response.body() ?: return "GIF export returned an empty file."
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "animation_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.gif")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/SpriteStudio")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return "Unable to create GIF in Pictures."
+        context.contentResolver.openOutputStream(outputUri)?.use { output ->
+            body.byteStream().use { input -> input.copyTo(output) }
+        } ?: return "Unable to write GIF file."
+        if (Build.VERSION.SDK_INT >= 29) {
+            val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            context.contentResolver.update(outputUri, ready, null, null)
+        }
+        "GIF saved to Pictures/SpriteStudio."
+    } catch (error: Exception) {
+        "GIF export failed: ${error.localizedMessage ?: "unknown error"}"
     }
 }
 
