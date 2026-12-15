@@ -56,6 +56,9 @@ interface SpriteStudioApi {
         @Part("character_description") description: RequestBody,
         @Part("animation") animation: RequestBody,
         @Part("frame_count") frameCount: RequestBody,
-        @Part("background") background: RequestBody
+        @Part("background") background: RequestBody,
+        @Part("frame_width") frameWidth: RequestBody,
+        @Part("frame_height") frameHeight: RequestBody,
+        @Part("style") style: RequestBody
     ): Response<ResponseBody>
 }
