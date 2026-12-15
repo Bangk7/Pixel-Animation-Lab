@@ -1,5 +1,7 @@
 package com.spritestudio.ai.ui.ai
 
+import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +32,10 @@ fun AiSpriteGeneratorScreen(hasActiveProject: Boolean, onUseFrames: (List<androi
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Connect the backend and configure an image-provider API key to generate artwork.") }
     var generatedFile by remember { mutableStateOf<File?>(null) }
+    var gridColumns by remember { mutableStateOf("4") }
+    var gridRows by remember { mutableStateOf("2") }
+    var slicing by remember { mutableStateOf(false) }
+    var slicedFrames by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("AI SPRITE GENERATOR", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
