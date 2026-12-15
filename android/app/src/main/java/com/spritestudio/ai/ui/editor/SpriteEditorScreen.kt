@@ -31,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
     var fps by remember { mutableIntStateOf(8) }
     var columns by remember { mutableIntStateOf(4) }
     var playing by remember { mutableStateOf(false) }
+    var onionSkin by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var gifFps by remember { mutableIntStateOf(8) }
     var gifSize by remember { mutableIntStateOf(64) }
@@ -158,13 +160,30 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
         Card(Modifier.fillMaxWidth().height(250.dp), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (frames.isEmpty()) Text("Your frame preview will appear here", color = Color(0xFFB7B9C5))
-                else AsyncImage(model = frames[selected.coerceIn(0, frames.lastIndex)], contentDescription = "Animation frame preview", modifier = Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
+                else {
+                    if (onionSkin && selected > 0 && !playing) {
+                        AsyncImage(
+                            model = frames[selected - 1],
+                            contentDescription = "Previous frame onion skin",
+                            modifier = Modifier.fillMaxSize().padding(12.dp).alpha(0.28f),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                    AsyncImage(model = frames[selected.coerceIn(0, frames.lastIndex)], contentDescription = "Animation frame preview", modifier = Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
+                }
                 if (frames.isNotEmpty()) Text("${selected + 1} / ${frames.size}", color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f)) { Text("＋ Import frames") }
             OutlinedButton(onClick = { playing = !playing }, enabled = frames.isNotEmpty(), modifier = Modifier.weight(1f)) { Text(if (playing) "Pause" else "▶ Preview") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = onionSkin, onCheckedChange = { onionSkin = it }, enabled = frames.size > 1 && !playing)
+            Column {
+                Text("Onion skin · frame trước", color = Color.White, fontSize = 13.sp)
+                Text("Hiển thị mờ frame liền trước để so sánh chuyển động.", color = Color(0xFF858A9B), fontSize = 11.sp)
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("PLAYBACK SPEED", color = Color(0xFF9BA6FF), fontSize = 12.sp)
