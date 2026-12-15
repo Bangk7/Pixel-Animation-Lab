@@ -3,6 +3,7 @@ package com.spritestudio.ai.ui.characters
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,13 +114,14 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
     var aiPrompt by remember(character.id) { mutableStateOf("") }
     var serverUrl by remember(character.id) { mutableStateOf("http://10.0.2.2:8000/") }
     var generating by remember(character.id) { mutableStateOf(false) }
+    var previewVariant by remember(character.id) { mutableStateOf<CharacterVariantEntity?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pendingVariantUri = it }
 
     Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF191D29))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("DESIGN VARIANTS · ${variants.size}", color = Color(0xFF9BA6FF), fontSize = 11.sp)
             if (variants.isEmpty()) Text("No alternate designs saved.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
-            variants.forEach { variant -> VariantRow(variant, onDelete = { vm.deleteVariant(variant) }) }
+            variants.forEach { variant -> VariantRow(variant, onPreview = { previewVariant = variant }, onDelete = { vm.deleteVariant(variant) }) }
             Text("AI OUTFIT DESIGN", color = Color(0xFF9BA6FF), fontSize = 11.sp)
             Text("Generate a new look using the original character image as reference. The saved base profile will not be changed.", color = Color(0xFFB7B9C5), fontSize = 12.sp)
             OutlinedTextField(value = aiPrompt, onValueChange = { aiPrompt = it.take(1000) }, label = { Text("Describe the new outfit / appearance") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
@@ -209,12 +211,35 @@ private fun CharacterVariantsSection(vm: CharacterViewModel, character: Characte
             message?.let { Text(it, color = Color(0xFF9BA6FF), fontSize = 12.sp) }
         }
     }
+    previewVariant?.let { variant ->
+        AlertDialog(
+            onDismissRequest = { previewVariant = null },
+            title = { Text("Compare character design") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("BASE DESIGN", style = MaterialTheme.typography.labelSmall)
+                            AsyncImage(model = File(character.imagePath), contentDescription = "Original character design", modifier = Modifier.fillMaxWidth().height(150.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("VARIANT", style = MaterialTheme.typography.labelSmall)
+                            AsyncImage(model = File(variant.imagePath), contentDescription = variant.name, modifier = Modifier.fillMaxWidth().height(150.dp))
+                        }
+                    }
+                    Text(variant.name, style = MaterialTheme.typography.titleMedium)
+                    if (variant.notes.isNotBlank()) Text(variant.notes, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { previewVariant = null }) { Text("Close") } }
+        )
+    }
 }
 
 @Composable
-private fun VariantRow(variant: CharacterVariantEntity, onDelete: () -> Unit) {
+private fun VariantRow(variant: CharacterVariantEntity, onPreview: () -> Unit, onDelete: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AsyncImage(model = java.io.File(variant.imagePath), contentDescription = variant.name, modifier = Modifier.size(64.dp))
+        AsyncImage(model = java.io.File(variant.imagePath), contentDescription = variant.name, modifier = Modifier.size(64.dp).clickable(onClick = onPreview))
         Column(Modifier.weight(1f)) {
             Text(variant.name, color = Color.White)
             if (variant.notes.isNotBlank()) Text(variant.notes, color = Color(0xFFB7B9C5), fontSize = 11.sp)
