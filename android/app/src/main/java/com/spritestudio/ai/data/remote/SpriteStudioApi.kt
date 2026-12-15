@@ -40,6 +40,16 @@ interface SpriteStudioApi {
     suspend fun generateSprite(@Body request: SpriteGenerationRequest): Response<ResponseBody>
     @Multipart
     @Streaming
+    @POST("api/animations/export-gif")
+    suspend fun exportAnimationGif(
+        @Part files: List<MultipartBody.Part>,
+        @Part("fps") fps: RequestBody,
+        @Part("loop") loop: RequestBody,
+        @Part("frame_width") frameWidth: RequestBody,
+        @Part("frame_height") frameHeight: RequestBody
+    ): Response<ResponseBody>
+    @Multipart
+    @Streaming
     @POST("api/ai/generate-sprite-with-reference")
     suspend fun generateSpriteWithReference(
         @Part image: MultipartBody.Part,
