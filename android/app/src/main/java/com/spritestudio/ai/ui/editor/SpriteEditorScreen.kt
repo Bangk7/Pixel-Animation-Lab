@@ -20,7 +20,9 @@ import com.spritestudio.ai.data.local.EditorSessionEntity
 import com.spritestudio.ai.data.preferences.UserPreferences
 import com.spritestudio.ai.data.remote.ApiClient
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,7 +33,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -315,6 +322,16 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
                 OutlinedButton(onClick = { editSelectedFrame("flip_v") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Flip V") }
                 OutlinedButton(onClick = { editSelectedFrame("crop_square") }, enabled = !playing, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Crop 1:1") }
             }
+            PixelPaintPanel(
+                uri = frames[selected],
+                enabled = !playing,
+                onSaved = { editedUri ->
+                    if (selected in frames.indices) {
+                        frames[selected] = editedUri
+                        message = "Pixel edits saved to frame ${selected + 1}."
+                    }
+                }
+            )
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { if (selected > 0) { val item = frames.removeAt(selected); frames.add(selected - 1, item); selected-- } }, enabled = selected > 0 && !playing, modifier = Modifier.weight(1f)) { Text("Move left") }
@@ -340,6 +357,117 @@ fun SpriteEditorScreen(projectId: String, sessionDao: EditorSessionDao, initialF
             )
         }
         Text("PNG is saved to your Pictures/SpriteStudio folder.", color = Color(0xFF858A9B), fontSize = 11.sp)
+    }
+}
+
+
+
+@Composable
+private fun PixelPaintPanel(uri: Uri, enabled: Boolean, onSaved: (Uri) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var bitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    var revision by remember(uri) { mutableIntStateOf(0) }
+    var color by remember { mutableIntStateOf(android.graphics.Color.BLACK) }
+    var brushSize by remember { mutableIntStateOf(1) }
+    var eraser by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(uri) {
+        bitmap = withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        }
+        revision++
+    }
+    val palette = listOf(
+        android.graphics.Color.BLACK, android.graphics.Color.WHITE,
+        android.graphics.Color.RED, android.graphics.Color.YELLOW,
+        android.graphics.Color.GREEN, android.graphics.Color.BLUE,
+        android.graphics.Color.MAGENTA, android.graphics.Color.CYAN
+    )
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("PIXEL PAINT · VẼ TRỰC TIẾP", color = Color(0xFF9BA6FF), fontSize = 12.sp)
+            Text("Chạm hoặc kéo trên ảnh để vẽ. Thay đổi sẽ áp dụng lên frame đang chọn.", color = Color(0xFFB7B9C5), fontSize = 11.sp)
+            val current = bitmap
+            if (current == null) {
+                Text("Đang tải frame…", color = Color.White)
+            } else {
+                Canvas(
+                    Modifier.fillMaxWidth().height(220.dp)
+                        .pointerInput(current, color, brushSize, eraser, enabled) {
+                            if (!enabled) return@pointerInput
+                            fun paintAt(position: Offset) {
+                                val x = (position.x / size.width * current.width).toInt().coerceIn(0, current.width - 1)
+                                val y = (position.y / size.height * current.height).toInt().coerceIn(0, current.height - 1)
+                                val paint = android.graphics.Paint().apply {
+                                    this.color = if (eraser) android.graphics.Color.TRANSPARENT else color
+                                    style = android.graphics.Paint.Style.FILL
+                                    isAntiAlias = false
+                                    xfermode = if (eraser) android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) else null
+                                }
+                                android.graphics.Canvas(current).drawRect(
+                                    x.toFloat(), y.toFloat(),
+                                    (x + brushSize).coerceAtMost(current.width).toFloat(),
+                                    (y + brushSize).coerceAtMost(current.height).toFloat(),
+                                    paint
+                                )
+                                revision++
+                            }
+                            detectDragGestures(
+                                onDragStart = { paintAt(it) },
+                                onDrag = { change, _ -> paintAt(change.position); change.consume() }
+                            )
+                        }
+                ) {
+                    drawIntoCanvas { canvas ->
+                        val image = current.asImageBitmap()
+                        canvas.nativeCanvas.drawBitmap(
+                            current,
+                            null,
+                            android.graphics.Rect(0, 0, size.width.toInt(), size.height.toInt()),
+                            android.graphics.Paint().apply { isFilterBitmap = false }
+                        )
+                    }
+                    revision.hashCode()
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                palette.forEach { swatch ->
+                    Surface(
+                        modifier = Modifier.size(27.dp).clickable(enabled = enabled) { color = swatch; eraser = false },
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(swatch),
+                        border = BorderStroke(if (color == swatch && !eraser) 3.dp else 1.dp, Color.LightGray)
+                    ) {}
+                }
+                TextButton(onClick = { eraser = !eraser }, enabled = enabled) { Text(if (eraser) "Tẩy ✓" else "Tẩy") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Nét: $brushSize px", color = Color.White, fontSize = 12.sp)
+                Slider(value = brushSize.toFloat(), onValueChange = { brushSize = it.toInt().coerceIn(1, 12) }, valueRange = 1f..12f, steps = 10, enabled = enabled)
+            }
+            Button(
+                onClick = {
+                    val source = bitmap ?: return@Button
+                    saving = true
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            val folder = File(context.filesDir, "edited_frames").apply { mkdirs() }
+                            val file = File(folder, "paint_${UUID.randomUUID()}.png")
+                            FileOutputStream(file).use { source.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            Uri.fromFile(file)
+                        }
+                        saving = false
+                        onSaved(saved)
+                    }
+                },
+                enabled = current != null && enabled && !saving,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("Lưu chỉnh sửa vào frame")
+            }
+        }
     }
 }
 
