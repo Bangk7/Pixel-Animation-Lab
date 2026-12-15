@@ -71,11 +71,9 @@ class CharacterRepository(
     }
 
     suspend fun deleteCharacter(character: CharacterEntity) = withContext(Dispatchers.IO) {
+        dao.getVariants(character.id).forEach { variant -> File(variant.imagePath).delete() }
         dao.deleteVariantsForCharacter(character.id)
         File(character.imagePath).delete()
-        File(context.filesDir, "characters/variants").listFiles()?.forEach { file ->
-            // Variant records are removed from the database; individual files are cleaned below by profile folder cleanup.
-        }
         dao.deleteById(character.id)
     }
 }
