@@ -68,7 +68,7 @@ async def generate_sprite(payload: SpritePromptRequest):
 @router.post("/generate-sprite-with-reference")
 async def generate_sprite_with_reference(
     image: UploadFile = File(...),
-    character_description: str = Form(..., min_length=3, max_length=1200),
+    character_description: str = Form(..., min_length=3, max_length=4000),
     animation: str = Form("idle", min_length=2, max_length=1200),
     frame_count: int = Form(8, ge=1, le=32),
     frame_width: int = Form(64, ge=8, le=256),
