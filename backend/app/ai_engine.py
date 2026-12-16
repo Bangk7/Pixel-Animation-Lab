@@ -105,6 +105,8 @@ async def generate_sprite_image(
     reference_image: bytes | None = None,
 ) -> tuple[bytes, str]:
     """Generate a sprite image using Cloudflare Workers AI only."""
+    columns = max(1, int((data.frame_count * 4 / 3) ** 0.5 + 0.999))
+    rows = (data.frame_count + columns - 1) // columns
     if reference_image:
         # When a reference is uploaded, it is the visual source of truth.
         # Free-form text may describe the action, but must never replace the
@@ -122,7 +124,8 @@ async def generate_sprite_image(
             f"Requested action: {data.animation}. Make {data.frame_count} distinct sequential "
             "poses of that same character, changing only pose and movement needed for the action. "
             "Keep the character design identical in every frame. Arrange the frames left-to-right "
-            "in a strict, evenly spaced grid with no missing or extra cells. "
+            f"in a strict grid of exactly {columns} columns and {rows} rows, "
+            f"with exactly {data.frame_count} occupied cells, no missing or extra poses. "
             f"Intended cell size: {data.frame_width}x{data.frame_height} pixels. "
             "Use crisp pixel clusters, consistent scale, camera angle, baseline, and outline weight. "
             + ("Use a transparent background. " if data.background == "transparent" else "Use a solid flat #00FF00 green background. ")
@@ -132,6 +135,7 @@ async def generate_sprite_image(
         prompt = (
             build_sprite_prompt(data)
             + " Render this as a clean game-art production sprite sheet, not a mockup or editor screenshot. "
+            + f"Arrange the frames in exactly {columns} columns and {rows} rows, with exactly {data.frame_count} occupied cells. "
             + "Keep the complete sheet centered with generous safe margins. "
             + "The requested per-cell pixel dimensions describe the intended grid; output is a draft image "
             + "that may need pixel-grid slicing and cleanup before game use."
