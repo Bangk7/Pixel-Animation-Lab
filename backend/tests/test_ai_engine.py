@@ -74,7 +74,7 @@ async def test_generate_sprite_image_uses_cloudflare_workers_ai(monkeypatch):
     result, model = await generate_sprite_image(
         SpritePromptRequest(character_description="blue-robed sword cultivator")
     )
-    assert result.startswith(b"\\x89PNG")
+    assert result.startswith(b"\x89PNG")
     assert model == "@cf/black-forest-labs/flux-2-klein-4b"
     assert "/accounts/account-test/ai/run/@cf/black-forest-labs/flux-2-klein-4b" in captured["url"]
     assert "prompt" in captured["files"]
@@ -116,7 +116,7 @@ async def test_cloudflare_accepts_and_resizes_reference_image(monkeypatch):
         SpritePromptRequest(character_description="same character, new walking pose"),
         reference_image=_png_bytes(),
     )
-    assert result.startswith(b"\\x89PNG")
+    assert result.startswith(b"\x89PNG")
     assert model == "@cf/black-forest-labs/flux-2-klein-4b"
     filename, image_bytes, content_type = captured["files"]["input_image_0"]
     assert filename == "reference.png"
