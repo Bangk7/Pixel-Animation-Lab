@@ -1,14 +1,15 @@
 """Provider adapters for AI-assisted sprite generation.
 
 Text prompt refinement and image generation use separate provider credentials.
-Image generation is real only when an image provider is configured.
+Cloudflare Workers AI is the preferred free-tier image provider; the legacy
+OpenAI-compatible image adapter remains available as a fallback.
 """
 import base64
 import os
+from io import BytesIO
 
 import httpx
 from PIL import Image, UnidentifiedImageError
-from io import BytesIO
 from pydantic import BaseModel, Field
 
 
@@ -67,26 +68,66 @@ async def ask_text_provider(prompt: str) -> str:
         return payload["choices"][0]["message"]["content"]
 
 
-async def generate_sprite_image(
-    data: SpritePromptRequest,
-    reference_image: bytes | None = None,
-    reference_filename: str = "character-reference.png",
-    reference_content_type: str = "image/png",
+def _validate_and_normalize_png(image_bytes: bytes) -> bytes:
+    """Validate provider output and normalize it to PNG for the Android client."""
+    try:
+        with Image.open(BytesIO(image_bytes)) as image:
+            image.load()
+            output = BytesIO()
+            image.save(output, format="PNG")
+            return output.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Image provider returned an invalid image.") from exc
+
+
+async def _generate_with_cloudflare(prompt: str, reference_image: bytes | None = None) -> tuple[bytes, str]:
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN")
+    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
+    if not account_id or not api_token:
+        raise RuntimeError(
+            "Cloudflare image provider is not configured. Set CLOUDFLARE_ACCOUNT_ID "
+            "and CLOUDFLARE_API_TOKEN on the backend."
+        )
+    if reference_image:
+        raise RuntimeError(
+            "Cloudflare FLUX.1 schnell currently handles text-to-image only. "
+            "Reference-image editing needs a compatible image-edit model."
+        )
+
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+    async with httpx.AsyncClient(timeout=180.0) as client:
+        response = await client.post(
+            url,
+            headers={"Authorization": f"Bearer {api_token}"},
+            json={"prompt": prompt},
+        )
+        response.raise_for_status()
+        payload = response.json()
+    encoded = payload.get("result", {}).get("image")
+    if not encoded:
+        raise ValueError("Cloudflare Workers AI returned no image.")
+    try:
+        image_bytes = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Cloudflare Workers AI returned invalid image data.") from exc
+    return _validate_and_normalize_png(image_bytes), model
+
+
+async def _generate_with_openai_compatible(
+    prompt: str,
+    reference_image: bytes | None,
+    reference_filename: str,
+    reference_content_type: str,
 ) -> tuple[bytes, str]:
-    """Generate a sprite image, optionally conditioning it on an uploaded character reference."""
     api_key = os.getenv("SPRITE_IMAGE_API_KEY")
     base_url = os.getenv("SPRITE_IMAGE_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("SPRITE_IMAGE_MODEL", "gpt-image-1")
     if not api_key:
-        raise RuntimeError("AI image provider is not configured. Set SPRITE_IMAGE_API_KEY on the backend.")
-
-    prompt = (
-        build_sprite_prompt(data)
-        + " Render this as a clean game-art production sprite sheet, not a mockup or editor screenshot. "
-        + "Keep the complete sheet centered with generous safe margins. "
-        + "The requested per-cell pixel dimensions describe the intended grid; output is a draft image "
-        + "that may need pixel-grid slicing and cleanup before game use."
-    )
+        raise RuntimeError(
+            "AI image provider is not configured. Set CLOUDFLARE_ACCOUNT_ID and "
+            "CLOUDFLARE_API_TOKEN for Cloudflare Workers AI."
+        )
     headers = {"Authorization": f"Bearer {api_key}"}
     async with httpx.AsyncClient(timeout=120.0) as client:
         if reference_image:
@@ -95,7 +136,9 @@ async def generate_sprite_image(
                 "model": model, "prompt": prompt, "size": "1024x1024",
                 "quality": "medium", "output_format": "png", "n": "1"
             }
-            response = await client.post(f"{base_url}/images/edits", headers=headers, data=data_fields, files=files)
+            response = await client.post(
+                f"{base_url}/images/edits", headers=headers, data=data_fields, files=files
+            )
         else:
             response = await client.post(
                 f"{base_url}/images/generations",
@@ -113,10 +156,27 @@ async def generate_sprite_image(
             image_bytes = image_response.content
         else:
             raise ValueError("Image provider returned neither b64_json nor url.")
+    return _validate_and_normalize_png(image_bytes), model
 
-    try:
-        with Image.open(BytesIO(image_bytes)) as image:
-            image.verify()
-    except (UnidentifiedImageError, OSError) as exc:
-        raise ValueError("Image provider returned an invalid image.") from exc
-    return image_bytes, model
+
+async def generate_sprite_image(
+    data: SpritePromptRequest,
+    reference_image: bytes | None = None,
+    reference_filename: str = "character-reference.png",
+    reference_content_type: str = "image/png",
+) -> tuple[bytes, str]:
+    """Generate a sprite image using Cloudflare first, then the legacy image adapter."""
+    prompt = (
+        build_sprite_prompt(data)
+        + " Render this as a clean game-art production sprite sheet, not a mockup or editor screenshot. "
+        + "Keep the complete sheet centered with generous safe margins. "
+        + "The requested per-cell pixel dimensions describe the intended grid; output is a draft image "
+        + "that may need pixel-grid slicing and cleanup before game use."
+    )
+
+    if os.getenv("CLOUDFLARE_ACCOUNT_ID") or os.getenv("CLOUDFLARE_API_TOKEN"):
+        return await _generate_with_cloudflare(prompt, reference_image)
+
+    return await _generate_with_openai_compatible(
+        prompt, reference_image, reference_filename, reference_content_type
+    )
