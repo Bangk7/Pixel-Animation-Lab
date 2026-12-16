@@ -26,11 +26,10 @@ def build_sprite_prompt(data: SpritePromptRequest) -> str:
     bg = "transparent background" if data.background == "transparent" else "solid #00FF00 green background"
     return (
         f"Create a {data.frame_count}-frame sprite animation sheet in {data.style}. "
-        f"Character reference: {data.character_description}. "
+        f"Character description: {data.character_description}. "
         f"Animation: {data.animation}. Preserve the same character identity, outfit, "
         f"palette, proportions and equipment across every frame. "
-        f"IDENTITY LOCK: Treat the supplied character description and reference image as "
-        f"the source of truth. Do not redesign, reinterpret, age, replace, or add character "
+        f"IDENTITY LOCK: Do not redesign, reinterpret, age, replace, or add character "
         f"features. Keep the face, hairstyle, hair color, body proportions, clothing layers, "
         f"accessories, weapon silhouette, and exact color palette consistent in every cell. "
         f"Only change pose, limb position, expression required by the action, and small "
@@ -106,12 +105,36 @@ async def generate_sprite_image(
     reference_image: bytes | None = None,
 ) -> tuple[bytes, str]:
     """Generate a sprite image using Cloudflare Workers AI only."""
-    prompt = (
-        build_sprite_prompt(data)
-        + " Render this as a clean game-art production sprite sheet, not a mockup or editor screenshot. "
-        + "Keep the complete sheet centered with generous safe margins. "
-        + "The requested per-cell pixel dimensions describe the intended grid; output is a draft image "
-        + "that may need pixel-grid slicing and cleanup before game use."
-    )
+    if reference_image:
+        # When a reference is uploaded, it is the visual source of truth.
+        # Free-form text may describe the action, but must never replace the
+        # reference character's age, face, hair, facial hair, armor, outfit,
+        # headgear, palette, or carried equipment.
+        prompt = (
+            f"Create a {data.frame_count}-frame {data.style} animation sheet using the "
+            "attached reference image as the PRIMARY AND AUTHORITATIVE visual identity. "
+            "Reproduce the exact same character shown in the reference: same apparent age, "
+            "face, facial hair, hairstyle, headgear, armor or clothing, colors, body shape, "
+            "weapons, shield, accessories, and overall silhouette. Do not turn the character "
+            "into a different person, do not remove distinctive equipment, and do not replace "
+            "the outfit or palette. The written character description is secondary guidance "
+            "only; IGNORE any written trait that conflicts with the reference image. "
+            f"Requested action: {data.animation}. Make {data.frame_count} distinct sequential "
+            "poses of that same character, changing only pose and movement needed for the action. "
+            "Keep the character design identical in every frame. Arrange the frames left-to-right "
+            "in a strict, evenly spaced grid with no missing or extra cells. "
+            f"Intended cell size: {data.frame_width}x{data.frame_height} pixels. "
+            "Use crisp pixel clusters, consistent scale, camera angle, baseline, and outline weight. "
+            + ("Use a transparent background. " if data.background == "transparent" else "Use a solid flat #00FF00 green background. ")
+            + "No text, labels, watermark, mockup, editor interface, or unrelated characters."
+        )
+    else:
+        prompt = (
+            build_sprite_prompt(data)
+            + " Render this as a clean game-art production sprite sheet, not a mockup or editor screenshot. "
+            + "Keep the complete sheet centered with generous safe margins. "
+            + "The requested per-cell pixel dimensions describe the intended grid; output is a draft image "
+            + "that may need pixel-grid slicing and cleanup before game use."
+        )
 
     return await _generate_with_cloudflare(prompt, reference_image)
