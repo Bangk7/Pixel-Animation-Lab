@@ -23,12 +23,13 @@ async def refine_sprite_prompt(payload: SpritePromptRequest):
 
 
 def _image_response(image_bytes: bytes, model: str) -> Response:
+    provider = "cloudflare-workers-ai" if model.startswith("@cf/") else "openai-compatible-images"
     return Response(
         content=image_bytes,
         media_type="image/png",
         headers={
             "Content-Disposition": 'attachment; filename="ai-sprite-draft.png"',
-            "X-Sprite-Provider": "openai-compatible-images",
+            "X-Sprite-Provider": provider,
             "X-Sprite-Model": model,
         },
     )
