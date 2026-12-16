@@ -14,6 +14,7 @@ import retrofit2.http.Path
 import retrofit2.http.Streaming
 import retrofit2.http.PartMap
 
+data class ReferencePromptDto(val prompt: String, val provider: String, val model: String? = null)
 data class ProjectRequest(val name: String)
 data class ProjectDto(val id: String, val name: String, val created_at: String? = null)
 data class SpriteGenerationRequest(
@@ -48,6 +49,10 @@ interface SpriteStudioApi {
         @Part("frame_width") frameWidth: RequestBody,
         @Part("frame_height") frameHeight: RequestBody
     ): Response<ResponseBody>
+    @Multipart
+    @POST("api/ai/analyze-reference")
+    suspend fun analyzeReferenceImage(@Part image: MultipartBody.Part): Response<ReferencePromptDto>
+
     @Multipart
     @Streaming
     @POST("api/ai/generate-sprite-with-reference")
