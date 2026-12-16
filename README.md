@@ -28,13 +28,8 @@ The model accepts multipart form data and up to four reference images. Each refe
 
 Workers AI usage is subject to Cloudflare's current plan limits and model pricing. Free-plan quotas are limited, not unlimited; when the free quota is exhausted, generation may fail until quota resets. No paid image-provider fallback is used.
 
-### Optional text prompt refinement
-Text refinement is separate from image generation and is not required to generate images. It uses:
-- `SPRITE_AI_API_KEY`
-- `SPRITE_AI_BASE_URL` (defaults to `https://api.deepseek.com`)
-- `SPRITE_AI_MODEL` (defaults to `deepseek-chat`)
-
-The cost and free-tier availability of text refinement depend on the configured provider account. Leave these variables unset to use the local prompt builder and avoid text-provider API calls.
+### Prompt refinement
+Prompt refinement uses the same local prompt template and does not call a metered external text API. It works without a text-provider API key.
 
 ## Backend
 Render service:
