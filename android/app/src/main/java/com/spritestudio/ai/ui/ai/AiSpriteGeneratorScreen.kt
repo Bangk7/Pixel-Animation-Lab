@@ -1,11 +1,5 @@
 package com.spritestudio.ai.ui.ai
 
-private fun spriteGridForCount(count: Int): Pair<Int, Int> {
-    val safeCount = count.coerceIn(1, 32)
-    val columns = kotlin.math.ceil(kotlin.math.sqrt(safeCount * 4.0 / 3.0)).toInt().coerceAtLeast(1)
-    return columns to kotlin.math.ceil(safeCount / columns.toDouble()).toInt()
-}
-
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +29,13 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+
+private fun spriteGridForCount(count: Int): Pair<Int, Int> {
+    val safeCount = count.coerceIn(1, 32)
+    val columns = kotlin.math.ceil(kotlin.math.sqrt(safeCount * 4.0 / 3.0)).toInt().coerceAtLeast(1)
+    return columns to kotlin.math.ceil(safeCount / columns.toDouble()).toInt()
+}
+
 
 @Composable
 fun AiSpriteGeneratorScreen(
