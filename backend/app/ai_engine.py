@@ -42,31 +42,6 @@ def build_sprite_prompt(data: SpritePromptRequest) -> str:
     )
 
 
-async def ask_text_provider(prompt: str) -> str:
-    """Call an OpenAI-compatible text endpoint configured on the server."""
-    api_key = os.getenv("SPRITE_AI_API_KEY")
-    base_url = os.getenv("SPRITE_AI_BASE_URL", "https://api.deepseek.com").rstrip("/")
-    model = os.getenv("SPRITE_AI_MODEL", "deepseek-chat")
-    if not api_key:
-        raise RuntimeError("AI text provider is not configured. Set SPRITE_AI_API_KEY on the backend.")
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        response = await client.post(
-            f"{base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": "You are a 2D pixel-art animation technical director. Refine prompts precisely; do not claim to generate images."},
-                    {"role": "user", "content": prompt}
-                ],
-                "temperature": 0.4
-            }
-        )
-        response.raise_for_status()
-        payload = response.json()
-        return payload["choices"][0]["message"]["content"]
-
-
 def _validate_and_normalize_png(image_bytes: bytes) -> bytes:
     """Validate provider output and normalize it to PNG for the Android client."""
     try:
