@@ -142,3 +142,67 @@ async def generate_sprite_image(
         )
 
     return await _generate_with_cloudflare(prompt, reference_image)
+
+
+async def analyze_reference_image(image_bytes: bytes) -> str:
+    """Describe visible character design traits with Cloudflare vision, then form an editable prompt."""
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    api_token = os.getenv("CLOUDFLARE_API_TOKEN")
+    model = os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/moondream/moondream3.1-9B-A2B")
+    if not account_id or not api_token:
+        raise RuntimeError(
+            "Cloudflare vision is not configured. Set CLOUDFLARE_ACCOUNT_ID "
+            "and CLOUDFLARE_API_TOKEN on the backend."
+        )
+    try:
+        with Image.open(BytesIO(image_bytes)) as source:
+            source.load()
+            source.thumbnail((1024, 1024))
+            normalized = BytesIO()
+            source.convert("RGB").save(normalized, format="JPEG", quality=88)
+            mime = "image/jpeg"
+            encoded = base64.b64encode(normalized.getvalue()).decode("ascii")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Reference image is not a valid image file.") from exc
+
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+    request_body = {
+        "task": "query",
+        "image": f"data:{mime};base64,{encoded}",
+        "question": (
+            "Describe the visible fictional game character for a pixel-art sprite artist. "
+            "Be specific about apparent age range, face shape, facial hair if visible, "
+            "hair style and color, headwear, clothing and armor shapes, clothing layers, "
+            "fabric or material appearance, dominant and accent colors, body proportions, "
+            "pose, and non-weapon accessories. Do not guess hidden details. "
+            "Do not describe weapons or weapon-like objects. "
+            "Clearly say when a detail is unclear or partly hidden. "
+            "Return concise visual facts only, not an art prompt."
+        ),
+        "reasoning": False,
+        "max_tokens": 700,
+        "temperature": 0.1,
+    }
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        response = await client.post(
+            url,
+            headers={"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"},
+            json=request_body,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    facts = payload.get("result", {}).get("answer", "").strip()
+    if not facts:
+        raise ValueError("Vision model returned no description for this image.")
+    return (
+        "REFERENCE IMAGE VISUAL DESCRIPTION (use these visible facts as the source of truth): "
+        + facts
+        + "\\n\\nCreate a faithful 16-bit pixel-art game character based on the uploaded image. "
+        "Preserve the same recognizable face, apparent age, hair, facial hair, headwear, "
+        "clothing design, clothing layers, proportions, and visible color palette. "
+        "Do not invent details that are hidden or unclear. Do not replace the character "
+        "with a generic design. Keep the same identity across every animation frame. "
+        "Only change pose and movement to match the selected animation. "
+        "Clean dark outlines, crisp pixel clusters, consistent scale and camera angle. "
+        "No text, labels, watermark, extra characters, or unrelated props."
+    )
