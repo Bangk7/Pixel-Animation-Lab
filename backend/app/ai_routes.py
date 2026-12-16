@@ -23,7 +23,7 @@ async def refine_sprite_prompt(payload: SpritePromptRequest):
 
 
 def _image_response(image_bytes: bytes, model: str) -> Response:
-    provider = "cloudflare-workers-ai" if model.startswith("@cf/") else "openai-compatible-images"
+    provider = "cloudflare-workers-ai"
     return Response(
         content=image_bytes,
         media_type="image/png",
@@ -74,12 +74,7 @@ async def generate_sprite_with_reference(
         background=background,
     )
     try:
-        result, model = await generate_sprite_image(
-            payload,
-            image_bytes,
-            image.filename or "character-reference.png",
-            image.content_type,
-        )
+        result, model = await generate_sprite_image(payload, image_bytes)
         return _image_response(result, model)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
