@@ -1,8 +1,7 @@
 """Provider adapters for AI-assisted sprite generation.
 
 Text prompt refinement and image generation use separate provider credentials.
-Cloudflare Workers AI is the preferred image provider; the legacy
-OpenAI-compatible image adapter remains available as a fallback.
+Cloudflare Workers AI is the only supported image provider. No paid image-provider fallback is used.
 """
 import base64
 import os
@@ -127,58 +126,11 @@ async def _generate_with_cloudflare(prompt: str, reference_image: bytes | None =
     return _validate_and_normalize_png(image_bytes), model
 
 
-async def _generate_with_openai_compatible(
-    prompt: str,
-    reference_image: bytes | None,
-    reference_filename: str,
-    reference_content_type: str,
-) -> tuple[bytes, str]:
-    api_key = os.getenv("SPRITE_IMAGE_API_KEY")
-    base_url = os.getenv("SPRITE_IMAGE_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.getenv("SPRITE_IMAGE_MODEL", "gpt-image-1")
-    if not api_key:
-        raise RuntimeError(
-            "AI image provider is not configured. Set CLOUDFLARE_ACCOUNT_ID and "
-            "CLOUDFLARE_API_TOKEN for Cloudflare Workers AI."
-        )
-    headers = {"Authorization": f"Bearer {api_key}"}
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        if reference_image:
-            files = {"image": (reference_filename, reference_image, reference_content_type)}
-            data_fields = {
-                "model": model, "prompt": prompt, "size": "1024x1024",
-                "quality": "medium", "output_format": "png", "n": "1"
-            }
-            response = await client.post(
-                f"{base_url}/images/edits", headers=headers, data=data_fields, files=files
-            )
-        else:
-            response = await client.post(
-                f"{base_url}/images/generations",
-                headers=headers,
-                json={"model": model, "prompt": prompt, "size": "1024x1024", "quality": "medium", "output_format": "png", "n": 1},
-            )
-        response.raise_for_status()
-        payload = response.json()
-        item = payload["data"][0]
-        if item.get("b64_json"):
-            image_bytes = base64.b64decode(item["b64_json"], validate=True)
-        elif item.get("url"):
-            image_response = await client.get(item["url"])
-            image_response.raise_for_status()
-            image_bytes = image_response.content
-        else:
-            raise ValueError("Image provider returned neither b64_json nor url.")
-    return _validate_and_normalize_png(image_bytes), model
-
-
 async def generate_sprite_image(
     data: SpritePromptRequest,
     reference_image: bytes | None = None,
-    reference_filename: str = "character-reference.png",
-    reference_content_type: str = "image/png",
 ) -> tuple[bytes, str]:
-    """Generate a sprite image using Cloudflare first, then the legacy image adapter."""
+    """Generate a sprite image using Cloudflare Workers AI only."""
     prompt = (
         build_sprite_prompt(data)
         + " Render this as a clean game-art production sprite sheet, not a mockup or editor screenshot. "
@@ -187,9 +139,4 @@ async def generate_sprite_image(
         + "that may need pixel-grid slicing and cleanup before game use."
     )
 
-    if os.getenv("CLOUDFLARE_ACCOUNT_ID") or os.getenv("CLOUDFLARE_API_TOKEN"):
-        return await _generate_with_cloudflare(prompt, reference_image)
-
-    return await _generate_with_openai_compatible(
-        prompt, reference_image, reference_filename, reference_content_type
-    )
+    return await _generate_with_cloudflare(prompt, reference_image)
