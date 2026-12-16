@@ -86,3 +86,21 @@ def test_reference_generation_passes_uploaded_image_bytes(monkeypatch):
 
     assert response.status_code == 200
     assert captured["reference_image"] == b"valid-for-stub"
+
+def test_refine_prompt_uses_local_template_without_external_provider(monkeypatch):
+    import app.ai_routes as routes
+
+    def forbidden_remote_call(*args, **kwargs):
+        raise AssertionError("refine-prompt must not call a metered text API")
+
+    monkeypatch.setattr(routes, "ask_text_provider", forbidden_remote_call, raising=False)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/ai/refine-prompt",
+            json={"character_description": "blue-robed cultivator", "animation": "idle"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["provider"] == "local-template"
+    assert response.json()["generated_image"] is False
+    assert "blue-robed cultivator" in response.json()["prompt"]
