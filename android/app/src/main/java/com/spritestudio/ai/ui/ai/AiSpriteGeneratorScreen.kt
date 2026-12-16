@@ -70,6 +70,8 @@ fun AiSpriteGeneratorScreen(
     var message by remember { mutableStateOf("Choose a saved character profile or add a reference image.") }
     var generatedFile by remember { mutableStateOf<File?>(null) }
     var referenceUri by remember { mutableStateOf<Uri?>(null) }
+    var analyzingReference by remember { mutableStateOf(false) }
+    val promptsByReference = remember { mutableStateMapOf<String, String>() }
     val profilePreferences = remember { context.getSharedPreferences("ai_draw_preferences", android.content.Context.MODE_PRIVATE) }
     var selectedCharacterId by remember { mutableStateOf(profilePreferences.getString("selected_character_id", null)) }
     var profileMenuExpanded by remember { mutableStateOf(false) }
@@ -90,6 +92,7 @@ fun AiSpriteGeneratorScreen(
                 context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: SecurityException) { }
             referenceUri = uri
+            description = promptsByReference[uri.toString()] ?: description
             selectedCharacterId = null
             selectedVariantId = null
             profilePreferences.edit().remove("selected_character_id").remove("selected_variant_id").apply()
@@ -178,12 +181,55 @@ fun AiSpriteGeneratorScreen(
             Text("The selected variant image is used as the visual reference for generation.", color = Color(0xFFB7B9C5), style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it; backendPreferences.edit().putString("server_url", it).apply() }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL") }, supportingText = { Text("Cloud backend: https://sprite-studio-backend-nixi.onrender.com/") }, singleLine = true)
-        OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Character description") }, minLines = 3)
+        OutlinedTextField(value = description, onValueChange = { value -> description = value; referenceUri?.let { promptsByReference[it.toString()] = value } }, modifier = Modifier.fillMaxWidth(), label = { Text(if (referenceUri == null) "Character description" else "Prompt for this reference image (editable)") }, minLines = 4)
         OutlinedButton(onClick = { referencePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (referenceUri == null) "＋ Choose character reference image" else "Change character reference image")
         }
         referenceUri?.let { uri ->
             AsyncImage(model = uri, contentDescription = "Selected character reference", modifier = Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Fit)
+            OutlinedButton(
+                onClick = {
+                    analyzingReference = true
+                    message = "Analyzing this image and drafting its own prompt…"
+                    scope.launch {
+                        try {
+                            val bytes = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                    ?: error("Could not read the selected reference image.")
+                            }
+                            require(bytes.size <= 10 * 1024 * 1024) { "Reference image must be 10 MB or smaller." }
+                            val mime = context.contentResolver.getType(uri) ?: "image/png"
+                            val part = MultipartBody.Part.createFormData(
+                                "image",
+                                "reference-image",
+                                bytes.toRequestBody(mime.toMediaTypeOrNull())
+                            )
+                            val response = withContext(Dispatchers.IO) {
+                                ApiClient.create(serverUrl.trim().let { if (it.endsWith("/")) it else "$it/" })
+                                    .analyzeReferenceImage(part)
+                            }
+                            if (!response.isSuccessful) {
+                                throw IllegalStateException(response.errorBody()?.string()?.take(500) ?: "Image analysis failed: HTTP " + response.code())
+                            }
+                            val prompt = response.body()?.prompt?.takeIf { it.isNotBlank() }
+                                ?: error("The vision model returned an empty prompt.")
+                            description = prompt
+                            promptsByReference[uri.toString()] = prompt
+                            message = "Prompt created from this image. You can edit it before generating."
+                        } catch (error: Exception) {
+                            message = error.message ?: "Could not analyze this image."
+                        } finally {
+                            analyzingReference = false
+                        }
+                    }
+                },
+                enabled = !analyzingReference,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (analyzingReference) CircularProgressIndicator(strokeWidth = 2.dp)
+                else Text("✧ Analyze image → write prompt")
+            }
+            Text("Each selected image keeps its own editable prompt. Analysis uses Cloudflare Workers AI and its free daily quota is limited.", color = Color(0xFF858A9B), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = {
                 referenceUri = null
                 selectedCharacterId = null
