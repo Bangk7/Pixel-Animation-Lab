@@ -301,6 +301,6 @@ fun AiSpriteGeneratorScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("Requires SPRITE_IMAGE_API_KEY on your backend. Reference images are uploaded only when you select one.", color = Color(0xFF858A9B), style = MaterialTheme.typography.bodySmall)
+        Text("Image generation uses Cloudflare Workers AI. Configure CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in Render. The free quota is limited; generation may pause when it is used up. Reference images are uploaded only when you select one.", color = Color(0xFF858A9B), style = MaterialTheme.typography.bodySmall)
     }
 }
