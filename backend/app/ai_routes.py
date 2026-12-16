@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Response, UploadFile, File, Form
 import httpx
-from .ai_engine import SpritePromptRequest, build_sprite_prompt, ask_text_provider, generate_sprite_image
+from .ai_engine import SpritePromptRequest, build_sprite_prompt, generate_sprite_image
 
 router = APIRouter(prefix="/api/ai", tags=["AI Engine"])
 
@@ -11,15 +11,13 @@ def create_sprite_prompt(payload: SpritePromptRequest):
 
 
 @router.post("/refine-prompt")
-async def refine_sprite_prompt(payload: SpritePromptRequest):
-    prompt = build_sprite_prompt(payload)
-    try:
-        refined = await ask_text_provider(prompt)
-        return {"prompt": refined, "provider": "configured-text-model", "generated_image": False}
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except (httpx.HTTPError, KeyError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="AI provider request failed or returned an invalid response") from exc
+def refine_sprite_prompt(payload: SpritePromptRequest):
+    """Return the locally refined prompt without calling a metered text API."""
+    return {
+        "prompt": build_sprite_prompt(payload),
+        "provider": "local-template",
+        "generated_image": False,
+    }
 
 
 def _image_response(image_bytes: bytes, model: str) -> Response:
