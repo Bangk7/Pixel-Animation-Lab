@@ -1,6 +1,7 @@
+import os
 from fastapi import APIRouter, HTTPException, Response, UploadFile, File, Form
 import httpx
-from .ai_engine import SpritePromptRequest, build_sprite_prompt, generate_sprite_image
+from .ai_engine import SpritePromptRequest, build_sprite_prompt, generate_sprite_image, analyze_reference_image
 
 router = APIRouter(prefix="/api/ai", tags=["AI Engine"])
 
@@ -18,6 +19,25 @@ def refine_sprite_prompt(payload: SpritePromptRequest):
         "provider": "local-template",
         "generated_image": False,
     }
+
+
+@router.post("/analyze-reference")
+async def analyze_reference(
+    image: UploadFile = File(...),
+):
+    """Analyze one uploaded image and return a prompt the user can edit."""
+    if image.content_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Reference must be PNG, JPEG, or WEBP.")
+    image_bytes = await image.read()
+    if not image_bytes or len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Reference image must be between 1 byte and 10 MB.")
+    try:
+        prompt = await analyze_reference_image(image_bytes)
+        return {"prompt": prompt, "provider": "cloudflare-workers-ai", "model": os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/moondream/moondream3.1-9B-A2B")}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Could not analyze the uploaded reference image.") from exc
 
 
 def _image_response(image_bytes: bytes, model: str) -> Response:
