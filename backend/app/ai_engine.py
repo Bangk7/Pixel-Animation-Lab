@@ -1,7 +1,7 @@
 """Provider adapters for AI-assisted sprite generation.
 
 Text prompt refinement and image generation use separate provider credentials.
-Cloudflare Workers AI is the preferred free-tier image provider; the legacy
+Cloudflare Workers AI is the preferred image provider; the legacy
 OpenAI-compatible image adapter remains available as a fallback.
 """
 import base64
@@ -81,26 +81,39 @@ def _validate_and_normalize_png(image_bytes: bytes) -> bytes:
 
 
 async def _generate_with_cloudflare(prompt: str, reference_image: bytes | None = None) -> tuple[bytes, str]:
+    """Call FLUX.2 klein using multipart form data, optionally with a reference image."""
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
     api_token = os.getenv("CLOUDFLARE_API_TOKEN")
-    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
+    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b")
     if not account_id or not api_token:
         raise RuntimeError(
             "Cloudflare image provider is not configured. Set CLOUDFLARE_ACCOUNT_ID "
             "and CLOUDFLARE_API_TOKEN on the backend."
         )
+
+    # FLUX.2 klein accepts up to four reference images, each smaller than 512x512.
+    files = {
+        "prompt": (None, prompt),
+        "width": (None, "1024"),
+        "height": (None, "768"),
+    }
     if reference_image:
-        raise RuntimeError(
-            "Cloudflare FLUX.1 schnell currently handles text-to-image only. "
-            "Reference-image editing needs a compatible image-edit model."
-        )
+        try:
+            with Image.open(BytesIO(reference_image)) as reference:
+                reference.load()
+                reference.thumbnail((511, 511))
+                normalized = BytesIO()
+                reference.convert("RGB").save(normalized, format="PNG")
+                files["input_image_0"] = ("reference.png", normalized.getvalue(), "image/png")
+        except (UnidentifiedImageError, OSError) as exc:
+            raise ValueError("Reference image is not a valid image file.") from exc
 
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
     async with httpx.AsyncClient(timeout=180.0) as client:
         response = await client.post(
             url,
             headers={"Authorization": f"Bearer {api_token}"},
-            json={"prompt": prompt},
+            files=files,
         )
         response.raise_for_status()
         payload = response.json()
