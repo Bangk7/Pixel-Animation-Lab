@@ -108,25 +108,22 @@ async def generate_sprite_image(
     columns = max(1, int((data.frame_count * 4 / 3) ** 0.5 + 0.999))
     rows = (data.frame_count + columns - 1) // columns
     if reference_image:
-        # When a reference is uploaded, it is the visual source of truth.
-        # Free-form text may describe the action, but must never replace the
-        # reference character's age, face, hair, facial hair, armor, outfit,
-        # headgear, palette, or carried equipment.
+        # The uploaded image remains the visual source of truth. Editable prompt text
+        # can refine visible character traits but cannot replace the reference identity.
         prompt = (
-            f"Create a {data.frame_count}-frame {data.style} animation sheet using the "
-            "attached reference image as the PRIMARY AND AUTHORITATIVE visual identity. "
-            "Reproduce the exact same character shown in the reference: same apparent age, "
-            "face, facial hair, hairstyle, headgear, armor or clothing, colors, body shape, "
-            "weapons, shield, accessories, and overall silhouette. Do not turn the character "
-            "into a different person, do not remove distinctive equipment, and do not replace "
-            "the outfit or palette. The written character description is secondary guidance "
-            "only; IGNORE any written trait that conflicts with the reference image. "
-            f"Requested action: {data.animation}. Make {data.frame_count} distinct sequential "
-            "poses of that same character, changing only pose and movement needed for the action. "
-            "Keep the character design identical in every frame. Arrange the frames left-to-right "
-            f"in a strict grid of exactly {columns} columns and {rows} rows, "
-            f"with exactly {data.frame_count} occupied cells, no missing or extra poses. "
-            f"Intended cell size: {data.frame_width}x{data.frame_height} pixels. "
+            f"Create a {data.frame_count}-frame {data.style} animation sheet based on the attached reference image. "
+            "Preserve the same recognizable face, apparent age, hairstyle, headwear, clothing design, "
+            "clothing layers, body proportions, visible colors, and non-weapon accessories. "
+            "Do not invent details that are hidden or unclear. Keep the same character identity "
+            "across every frame. "
+            f"Editable prompt for this specific image: {data.character_description}. "
+            "Use the editable prompt only when it agrees with the visible reference; the reference "
+            "image takes priority if details conflict. "
+            f"Requested animation: {data.animation}. Create {data.frame_count} distinct sequential "
+            "poses, changing only pose and movement needed for the selected animation. "
+            f"Arrange frames left-to-right in exactly {columns} columns and {rows} rows, "
+            f"with exactly {data.frame_count} occupied cells. Intended cell size: "
+            f"{data.frame_width}x{data.frame_height} pixels. "
             "Use crisp pixel clusters, consistent scale, camera angle, baseline, and outline weight. "
             + ("Use a transparent background. " if data.background == "transparent" else "Use a solid flat #00FF00 green background. ")
             + "No text, labels, watermark, mockup, editor interface, or unrelated characters."
