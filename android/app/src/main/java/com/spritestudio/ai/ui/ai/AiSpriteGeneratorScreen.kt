@@ -1,5 +1,11 @@
 package com.spritestudio.ai.ui.ai
 
+private fun spriteGridForCount(count: Int): Pair<Int, Int> {
+    val safeCount = count.coerceIn(1, 32)
+    val columns = kotlin.math.ceil(kotlin.math.sqrt(safeCount * 4.0 / 3.0)).toInt().coerceAtLeast(1)
+    return columns to kotlin.math.ceil(safeCount / columns.toDouble()).toInt()
+}
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -187,12 +193,33 @@ fun AiSpriteGeneratorScreen(
         Text("ANIMATION PRESETS", color = Color(0xFF9BA6FF), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             motionPresets.forEach { (label, prompt) ->
-                FilterChip(selected = animation == prompt || (label == "Idle" && animation == "idle"), onClick = { animation = prompt }, label = { Text(label) })
+                FilterChip(selected = animation == prompt || (label == "Idle" && animation == "idle"), onClick = {
+                    animation = prompt
+                    val presetFrames = when (label) {
+                        "Walk down", "Walk up", "Walk left", "Walk right" -> 8
+                        "Run" -> 6
+                        "Attack" -> 5
+                        "Hurt" -> 3
+                        "Meditate" -> 4
+                        else -> 8
+                    }
+                    frameCount = presetFrames.toString()
+                    val (columns, rows) = spriteGridForCount(presetFrames)
+                    gridColumns = columns.toString()
+                    gridRows = rows.toString()
+                }, label = { Text(label) })
             }
         }
         OutlinedTextField(value = animation, onValueChange = { animation = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Animation instruction (editable)") }, minLines = 2)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = frameCount, onValueChange = { frameCount = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(1f), label = { Text("Frames (draft)") }, singleLine = true)
+            OutlinedTextField(value = frameCount, onValueChange = {
+                frameCount = it.filter(Char::isDigit).take(2)
+                it.filter(Char::isDigit).toIntOrNull()?.takeIf { n -> n in 1..32 }?.let { n ->
+                    val (columns, rows) = spriteGridForCount(n)
+                    gridColumns = columns.toString()
+                    gridRows = rows.toString()
+                }
+            }, modifier = Modifier.weight(1f), label = { Text("Frames (draft)") }, singleLine = true)
             OutlinedTextField(value = frameWidth, onValueChange = { frameWidth = it.filter(Char::isDigit).take(3) }, modifier = Modifier.weight(1f), label = { Text("Cell width") }, singleLine = true)
             OutlinedTextField(value = frameHeight, onValueChange = { frameHeight = it.filter(Char::isDigit).take(3) }, modifier = Modifier.weight(1f), label = { Text("Cell height") }, singleLine = true)
         }
