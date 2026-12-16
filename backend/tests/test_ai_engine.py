@@ -1,9 +1,16 @@
 import base64
-import pytest
-from PIL import Image
 from io import BytesIO
 
+import pytest
+from PIL import Image
+
 from app.ai_engine import SpritePromptRequest, build_sprite_prompt, generate_sprite_image
+
+
+def _png_bytes():
+    image_buffer = BytesIO()
+    Image.new("RGBA", (16, 16), (20, 40, 60, 255)).save(image_buffer, format="PNG")
+    return image_buffer.getvalue()
 
 
 def test_prompt_contains_grid_and_character_constraints():
@@ -32,17 +39,16 @@ def test_prompt_rejects_invalid_frame_count():
 
 
 @pytest.mark.asyncio
-async def test_generate_sprite_image_uses_configured_image_provider(monkeypatch):
-    image_buffer = BytesIO()
-    Image.new("RGBA", (16, 16), (20, 40, 60, 255)).save(image_buffer, format="PNG")
-    encoded = base64.b64encode(image_buffer.getvalue()).decode("ascii")
+async def test_generate_sprite_image_uses_cloudflare_workers_ai(monkeypatch):
+    encoded = base64.b64encode(_png_bytes()).decode("ascii")
+    captured = {}
 
     class FakeResponse:
         def raise_for_status(self):
             return None
 
         def json(self):
-            return {"data": [{"b64_json": encoded}]}
+            return {"success": True, "result": {"image": encoded}}
 
     class FakeClient:
         def __init__(self, *args, **kwargs):
@@ -54,22 +60,43 @@ async def test_generate_sprite_image_uses_configured_image_provider(monkeypatch)
         async def __aexit__(self, *args):
             return None
 
-        async def post(self, *args, **kwargs):
+        async def post(self, url, **kwargs):
+            captured["url"] = url
+            captured.update(kwargs)
             return FakeResponse()
 
-    monkeypatch.setenv("SPRITE_IMAGE_API_KEY", "test-key")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account-test")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "token-test")
+    monkeypatch.delenv("SPRITE_IMAGE_API_KEY", raising=False)
     monkeypatch.setattr("app.ai_engine.httpx.AsyncClient", FakeClient)
+
     result, model = await generate_sprite_image(
         SpritePromptRequest(character_description="blue-robed sword cultivator")
     )
     assert result.startswith(b"\x89PNG")
-    assert model == "gpt-image-1"
+    assert model == "@cf/black-forest-labs/flux-1-schnell"
+    assert "/accounts/account-test/ai/run/@cf/black-forest-labs/flux-1-schnell" in captured["url"]
+    assert "prompt" in captured["json"]
+    assert captured["headers"]["Authorization"] == "Bearer token-test"
+
+
+@pytest.mark.asyncio
+async def test_cloudflare_schnell_explains_reference_image_limitation(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account-test")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "token-test")
+    with pytest.raises(RuntimeError, match="text-to-image only"):
+        await generate_sprite_image(
+            SpritePromptRequest(character_description="blue-robed sword cultivator"),
+            reference_image=b"reference",
+        )
 
 
 @pytest.mark.asyncio
 async def test_generate_sprite_image_requires_credentials(monkeypatch):
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
     monkeypatch.delenv("SPRITE_IMAGE_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="SPRITE_IMAGE_API_KEY"):
+    with pytest.raises(RuntimeError, match="CLOUDFLARE_ACCOUNT_ID"):
         await generate_sprite_image(
             SpritePromptRequest(character_description="blue-robed sword cultivator")
         )
