@@ -68,27 +68,61 @@ async def test_generate_sprite_image_uses_cloudflare_workers_ai(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account-test")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "token-test")
     monkeypatch.delenv("SPRITE_IMAGE_API_KEY", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_IMAGE_MODEL", raising=False)
     monkeypatch.setattr("app.ai_engine.httpx.AsyncClient", FakeClient)
 
     result, model = await generate_sprite_image(
         SpritePromptRequest(character_description="blue-robed sword cultivator")
     )
-    assert result.startswith(b"\x89PNG")
-    assert model == "@cf/black-forest-labs/flux-1-schnell"
-    assert "/accounts/account-test/ai/run/@cf/black-forest-labs/flux-1-schnell" in captured["url"]
-    assert "prompt" in captured["json"]
+    assert result.startswith(b"\\x89PNG")
+    assert model == "@cf/black-forest-labs/flux-2-klein-4b"
+    assert "/accounts/account-test/ai/run/@cf/black-forest-labs/flux-2-klein-4b" in captured["url"]
+    assert "prompt" in captured["files"]
+    assert captured["files"]["width"] == (None, "1024")
     assert captured["headers"]["Authorization"] == "Bearer token-test"
 
 
 @pytest.mark.asyncio
-async def test_cloudflare_schnell_explains_reference_image_limitation(monkeypatch):
+async def test_cloudflare_accepts_and_resizes_reference_image(monkeypatch):
+    encoded = base64.b64encode(_png_bytes()).decode("ascii")
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"success": True, "result": {"image": encoded}}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, **kwargs):
+            captured.update(kwargs)
+            return FakeResponse()
+
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account-test")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "token-test")
-    with pytest.raises(RuntimeError, match="text-to-image only"):
-        await generate_sprite_image(
-            SpritePromptRequest(character_description="blue-robed sword cultivator"),
-            reference_image=b"reference",
-        )
+    monkeypatch.setattr("app.ai_engine.httpx.AsyncClient", FakeClient)
+
+    result, model = await generate_sprite_image(
+        SpritePromptRequest(character_description="same character, new walking pose"),
+        reference_image=_png_bytes(),
+    )
+    assert result.startswith(b"\\x89PNG")
+    assert model == "@cf/black-forest-labs/flux-2-klein-4b"
+    filename, image_bytes, content_type = captured["files"]["input_image_0"]
+    assert filename == "reference.png"
+    assert content_type == "image/png"
+    with Image.open(BytesIO(image_bytes)) as reference:
+        assert max(reference.size) <= 511
 
 
 @pytest.mark.asyncio
