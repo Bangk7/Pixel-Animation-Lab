@@ -68,14 +68,13 @@ def test_reference_generation_accepts_custom_cell_size_and_style(monkeypatch):
     assert "CLOUDFLARE_API_TOKEN" in response.json()["detail"]
 
 
-def test_reference_generation_passes_uploaded_mime_type(monkeypatch):
+def test_reference_generation_passes_uploaded_image_bytes(monkeypatch):
     import app.ai_routes as routes
     captured = {}
 
-    async def fake_generate(payload, reference_image, reference_filename, reference_content_type):
-        captured["content_type"] = reference_content_type
-        captured["filename"] = reference_filename
-        return b"fake-png", "test-model"
+    async def fake_generate(payload, reference_image):
+        captured["reference_image"] = reference_image
+        return b"fake-png", "@cf/test-model"
 
     monkeypatch.setattr(routes, "generate_sprite_image", fake_generate)
     with TestClient(app) as client:
@@ -86,4 +85,4 @@ def test_reference_generation_passes_uploaded_mime_type(monkeypatch):
         )
 
     assert response.status_code == 200
-    assert captured == {"content_type": "image/webp", "filename": "reference.webp"}
+    assert captured["reference_image"] == b"valid-for-stub"
