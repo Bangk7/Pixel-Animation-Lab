@@ -104,3 +104,35 @@ def test_refine_prompt_uses_local_template_without_external_provider(monkeypatch
     assert response.json()["provider"] == "local-template"
     assert response.json()["generated_image"] is False
     assert "blue-robed cultivator" in response.json()["prompt"]
+
+
+
+def test_analyze_reference_endpoint_returns_editable_image_specific_prompt(monkeypatch):
+    import app.ai_routes as routes
+
+    captured = {}
+
+    async def fake_analyze(image_bytes):
+        captured["image_bytes"] = image_bytes
+        return "Prompt derived from visible clothing, colors, face and proportions."
+
+    monkeypatch.setattr(routes, "analyze_reference_image", fake_analyze)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/ai/analyze-reference",
+            files={"image": ("reference.png", b"test-image-bytes", "image/png")},
+        )
+
+    assert response.status_code == 200
+    assert captured["image_bytes"] == b"test-image-bytes"
+    assert "visible clothing" in response.json()["prompt"]
+    assert response.json()["provider"] == "cloudflare-workers-ai"
+
+
+def test_analyze_reference_rejects_unsupported_file_type():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/ai/analyze-reference",
+            files={"image": ("reference.svg", b"<svg/>", "image/svg+xml")},
+        )
+    assert response.status_code == 415
