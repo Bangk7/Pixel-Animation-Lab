@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: sprite-studio-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: SPRITE_IMAGE_API_KEY
+        sync: false
+      - key: SPRITE_IMAGE_BASE_URL
+        value: https://api.openai.com/v1
+      - key: SPRITE_IMAGE_MODEL
+        value: gpt-image-1
+      - key: SPRITE_AI_API_KEY
+        sync: false
+      - key: SPRITE_AI_BASE_URL
+        sync: false
+      - key: SPRITE_AI_MODEL
+        sync: false
