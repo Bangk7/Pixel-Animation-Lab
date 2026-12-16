@@ -46,6 +46,8 @@ def test_gif_export_endpoint_accepts_custom_dimensions():
 
 
 def test_reference_generation_accepts_custom_cell_size_and_style(monkeypatch):
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
     monkeypatch.delenv("SPRITE_IMAGE_API_KEY", raising=False)
     with TestClient(app) as client:
         response = client.post(
@@ -62,7 +64,8 @@ def test_reference_generation_accepts_custom_cell_size_and_style(monkeypatch):
             },
         )
     assert response.status_code == 503
-    assert "SPRITE_IMAGE_API_KEY" in response.json()["detail"]
+    assert "CLOUDFLARE_ACCOUNT_ID" in response.json()["detail"]
+    assert "CLOUDFLARE_API_TOKEN" in response.json()["detail"]
 
 
 def test_reference_generation_passes_uploaded_mime_type(monkeypatch):
